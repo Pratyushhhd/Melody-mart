@@ -7,6 +7,7 @@ import {
   LogOut,
   Music,
   Package,
+  ShoppingBag,
   Users,
   ArrowLeft,
 } from "lucide-react";
@@ -15,6 +16,7 @@ import { useAuthStore } from "@/store/auth";
 
 const links = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/admin/orders", label: "Orders", icon: ShoppingBag },
   { href: "/admin/products", label: "Products", icon: Package },
   { href: "/admin/users", label: "Users", icon: Users },
 ];

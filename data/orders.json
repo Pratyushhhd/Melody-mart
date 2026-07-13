@@ -1,0 +1,60 @@
+[
+  {
+    "id": "3f0cb2fa-0957-43ed-9a0b-309375e6b0f5",
+    "userId": "23e32e42-1beb-4d60-a702-efa983f16244",
+    "customerName": "Pratyush Maharjan",
+    "customerEmail": "snbdks@gmail.com",
+    "items": [
+      {
+        "productId": "2",
+        "name": "Yamaha Drums",
+        "price": 120000,
+        "quantity": 2,
+        "image": "https://images.unsplash.com/photo-1519892300165-cb5542fb47c7?w=500"
+      }
+    ],
+    "shippingAddress": {
+      "fullName": "Pratyush Maharjan",
+      "phone": "+9779805508069",
+      "address": "Swayambhu Marg",
+      "city": "Kathmandu",
+      "province": "Bagmati",
+      "note": "please call me"
+    },
+    "subtotal": 240000,
+    "deliveryFee": 0,
+    "total": 240000,
+    "status": "pending",
+    "createdAt": "2026-07-13T05:56:42.598Z",
+    "updatedAt": "2026-07-13T05:56:42.598Z"
+  },
+  {
+    "id": "1d73e7a4-d4e1-4266-b4bc-9bf78ab698dd",
+    "userId": "8d081c07-7203-48c1-a11c-1c4f35dc2697",
+    "customerName": "Pratyush Maharjan",
+    "customerEmail": "pratyushmaharjan90@gmail.com",
+    "items": [
+      {
+        "productId": "1",
+        "name": "Fender Stratocaster",
+        "price": 90000,
+        "quantity": 1,
+        "image": "https://images.unsplash.com/photo-1564186763535-ebb21ef5277f?w=500"
+      }
+    ],
+    "shippingAddress": {
+      "fullName": "Pratyush Maharjan",
+      "phone": "+9779805508069",
+      "address": "Swayambhu Marg",
+      "city": "Kathmandu",
+      "province": "Bagmati",
+      "note": "call me"
+    },
+    "subtotal": 90000,
+    "deliveryFee": 500,
+    "total": 90500,
+    "status": "pending",
+    "createdAt": "2026-07-13T06:04:12.417Z",
+    "updatedAt": "2026-07-13T06:04:12.417Z"
+  }
+]

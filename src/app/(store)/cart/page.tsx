@@ -27,12 +27,7 @@ export default function CartPage() {
       .catch(() => {});
   }, [syncWithCatalog]);
 
-  const checkoutMessage = items
-    .map(
-      (item) =>
-        `${item.name} x${item.quantity} (${formatPrice(item.price * item.quantity)})`
-    )
-    .join("\n");
+  const deliveryFee = total >= 100000 ? 0 : 500;
 
   if (items.length === 0) {
     return (
@@ -133,18 +128,27 @@ export default function CartPage() {
             </div>
             <div className="flex justify-between text-zinc-400">
               <span>Delivery</span>
-              <span>Calculated at checkout</span>
+              <span>
+                {deliveryFee === 0 ? (
+                  <span className="text-emerald-400">Free</span>
+                ) : (
+                  formatPrice(deliveryFee)
+                )}
+              </span>
             </div>
+            {deliveryFee > 0 && (
+              <p className="text-xs text-zinc-500">
+                Free delivery on orders above {formatPrice(100000)}
+              </p>
+            )}
           </div>
           <div className="mt-4 flex justify-between border-t border-white/10 pt-4 text-lg font-bold">
             <span>Total</span>
-            <span className="text-purple-400">{formatPrice(total)}</span>
+            <span className="text-purple-400">{formatPrice(total + deliveryFee)}</span>
           </div>
-          <Link
-            href={`/contact?subject=${encodeURIComponent("Order inquiry")}&body=${encodeURIComponent(`Hi, I would like to place an order:\n\n${checkoutMessage}\n\nTotal: ${formatPrice(total)}`)}`}
-          >
+          <Link href="/checkout">
             <Button className="mt-6 w-full" size="lg">
-              Contact to Complete Order
+              Proceed to Checkout
             </Button>
           </Link>
           <Link href="/shop" className="mt-3 block text-center text-sm text-zinc-400 hover:text-white">

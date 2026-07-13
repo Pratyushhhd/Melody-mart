@@ -1,13 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Package, Shield, Users } from "lucide-react";
+import { Package, Shield, ShoppingBag, Users } from "lucide-react";
 
 interface Stats {
   productCount: number;
   userCount: number;
   adminCount: number;
   categoryCount: number;
+  orderCount: number;
+  pendingOrders: number;
 }
 
 export default function AdminDashboardPage() {
@@ -39,6 +41,12 @@ export default function AdminDashboardPage() {
           hint: `${stats.adminCount} admin(s)`,
         },
         {
+          label: "Orders",
+          value: stats.orderCount,
+          icon: ShoppingBag,
+          hint: `${stats.pendingOrders} pending`,
+        },
+        {
           label: "Store Status",
           value: "Live",
           icon: Shield,
@@ -60,7 +68,7 @@ export default function AdminDashboardPage() {
         </p>
       )}
 
-      <div className="mt-8 grid gap-4 md:grid-cols-3">
+      <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {cards.map((card) => (
           <div key={card.label} className="glass-panel p-6">
             <div className="flex items-center justify-between">
