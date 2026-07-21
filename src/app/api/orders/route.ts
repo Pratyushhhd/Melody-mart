@@ -1,8 +1,11 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/session";
-import { createOrder, getOrdersByUser } from "@/lib/orders-db";
+import { connectMongoose } from "@/lib/mongoose";
+import { OrderModel } from "@/models/Order";
 import { getProductById } from "@/lib/products-db";
-import type { OrderItem, ShippingAddress } from "@/lib/types";
+import { generateOrderId } from "@/utils/generateOrderId";
+import { sendOrderConfirmationEmail } from "@/lib/email";
+import type { OrderItem, Order, OrderStatus, ShippingAddress } from "@/lib/types";
 
 interface CheckoutBody {
   items: { id: string; quantity: number }[];
@@ -46,7 +49,27 @@ export async function GET() {
     );
   }
 
-  const orders = await getOrdersByUser(user.id);
+  await connectMongoose();
+  const docs = await OrderModel.find({ userId: user.id })
+    .sort({ createdAt: -1 })
+    .lean();
+
+  const orders: Order[] = docs.map((doc) => ({
+    id: doc.orderId,
+    orderId: doc.orderId,
+    userId: doc.userId,
+    customerName: doc.customerName,
+    customerEmail: doc.customerEmail,
+    items: doc.items as Order["items"],
+    shippingAddress: doc.shippingAddress as ShippingAddress,
+    subtotal: doc.subtotal,
+    deliveryFee: doc.deliveryFee,
+    total: doc.total,
+    status: doc.status as OrderStatus,
+    createdAt: doc.createdAt instanceof Date ? doc.createdAt.toISOString() : String(doc.createdAt),
+    updatedAt: doc.updatedAt instanceof Date ? doc.updatedAt.toISOString() : String(doc.updatedAt),
+  }));
+
   return NextResponse.json({ orders });
 }
 
@@ -95,15 +118,70 @@ export async function POST(request: Request) {
 
   const deliveryFee = subtotal >= 100000 ? 0 : 500;
 
-  const order = await createOrder({
+  const orderId = generateOrderId();
+
+  await connectMongoose();
+
+  const order = new OrderModel({
+    orderId,
     userId: user.id,
     customerName: user.name,
     customerEmail: user.email,
+    phone: body.shippingAddress.phone,
     items: orderItems,
-    shippingAddress: body.shippingAddress,
+    shippingAddress: {
+      fullName: body.shippingAddress.fullName,
+      phone: body.shippingAddress.phone,
+      address: body.shippingAddress.address,
+      city: body.shippingAddress.city,
+      province: body.shippingAddress.province,
+      note: body.shippingAddress.note ?? "",
+    },
     subtotal,
     deliveryFee,
+    total: subtotal + deliveryFee,
+    status: "pending",
   });
 
-  return NextResponse.json({ order }, { status: 201 });
+    try {
+      const savedOrder = await order.save();
+
+      if (!savedOrder) {
+        return NextResponse.json(
+          { error: "Failed to save order. Please try again." },
+          { status: 500 }
+        );
+      }
+
+      try {
+        await sendOrderConfirmationEmail(savedOrder);
+        console.log("Confirmation email sent to:", savedOrder.customerEmail);
+      } catch (emailErr) {
+        console.error("Order saved but email sending failed for order:", savedOrder.orderId, emailErr);
+      }
+
+      const serializedOrder: Order = {
+        id: savedOrder.orderId,
+        orderId: savedOrder.orderId,
+        userId: savedOrder.userId,
+        customerName: savedOrder.customerName,
+        customerEmail: savedOrder.customerEmail,
+        items: savedOrder.items,
+        shippingAddress: savedOrder.shippingAddress as ShippingAddress,
+        subtotal: savedOrder.subtotal,
+        deliveryFee: savedOrder.deliveryFee,
+        total: savedOrder.total,
+        status: savedOrder.status as Order["status"],
+        createdAt: savedOrder.createdAt.toISOString(),
+        updatedAt: savedOrder.updatedAt.toISOString(),
+      };
+
+      return NextResponse.json({ order: serializedOrder }, { status: 201 });
+  } catch (err) {
+    console.error("Failed to save order:", err);
+    return NextResponse.json(
+      { error: "Failed to save order. Please try again." },
+      { status: 500 }
+    );
+  }
 }

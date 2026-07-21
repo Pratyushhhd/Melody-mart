@@ -1,6 +1,5 @@
 import { randomUUID } from "crypto";
-import fs from "fs/promises";
-import path from "path";
+import { getCollection } from "./mongodb";
 import { hashPassword, verifyPassword } from "./auth";
 import type { PublicUser, UserRole } from "./types";
 
@@ -13,7 +12,10 @@ export interface StoredUser {
   createdAt: string;
 }
 
-const USERS_FILE = path.join(process.cwd(), "data", "users.json");
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type
+interface UserDocument extends StoredUser {}
+
+const COLLECTION = "users";
 
 const DEFAULT_ADMIN = {
   name: process.env.ADMIN_NAME ?? "Admin",
@@ -21,30 +23,23 @@ const DEFAULT_ADMIN = {
   password: process.env.ADMIN_PASSWORD ?? "admin123",
 };
 
-function normalizeUser(user: StoredUser & { role?: UserRole }): StoredUser {
-  return {
-    ...user,
-    role: user.role === "admin" ? "admin" : "user",
-  };
+function toStoredUser(doc: UserDocument): StoredUser {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { _id, ...rest } = doc as UserDocument & { _id?: unknown };
+  return rest;
 }
 
-async function ensureDefaultAdmin(users: StoredUser[]): Promise<StoredUser[]> {
-  const normalized = users.map(normalizeUser);
-  const hasAdmin = normalized.some(
-    (user) =>
-      user.role === "admin" || user.email === DEFAULT_ADMIN.email
-  );
+async function ensureDefaultAdmin(): Promise<void> {
+  const col = await getCollection<UserDocument>(COLLECTION);
+  const existing = await col.findOne({ email: DEFAULT_ADMIN.email });
 
-  if (hasAdmin) {
-    return normalized.map((user) => {
-      if (user.email !== DEFAULT_ADMIN.email) return user;
-
-      const synced = { ...user, role: "admin" as const };
-      if (!verifyPassword(DEFAULT_ADMIN.password, user.passwordHash)) {
-        synced.passwordHash = hashPassword(DEFAULT_ADMIN.password);
-      }
-      return synced;
-    });
+  if (existing) {
+    const synced: Partial<StoredUser> = { role: "admin" };
+    if (!verifyPassword(DEFAULT_ADMIN.password, existing.passwordHash)) {
+      synced.passwordHash = hashPassword(DEFAULT_ADMIN.password);
+    }
+    await col.updateOne({ email: DEFAULT_ADMIN.email }, { $set: synced });
+    return;
   }
 
   const admin: StoredUser = {
@@ -56,30 +51,7 @@ async function ensureDefaultAdmin(users: StoredUser[]): Promise<StoredUser[]> {
     createdAt: new Date().toISOString(),
   };
 
-  return [...normalized, admin];
-}
-
-async function readUsers(): Promise<StoredUser[]> {
-  try {
-    const data = await fs.readFile(USERS_FILE, "utf-8");
-    const users = JSON.parse(data) as StoredUser[];
-    const withAdmin = await ensureDefaultAdmin(users);
-
-    if (JSON.stringify(users) !== JSON.stringify(withAdmin)) {
-      await writeUsers(withAdmin);
-    }
-
-    return withAdmin;
-  } catch {
-    const users = await ensureDefaultAdmin([]);
-    await writeUsers(users);
-    return users;
-  }
-}
-
-async function writeUsers(users: StoredUser[]): Promise<void> {
-  await fs.mkdir(path.dirname(USERS_FILE), { recursive: true });
-  await fs.writeFile(USERS_FILE, JSON.stringify(users, null, 2));
+  await col.insertOne(admin as UserDocument);
 }
 
 export function toPublicUser(user: StoredUser): PublicUser {
@@ -94,22 +66,28 @@ export function toPublicUser(user: StoredUser): PublicUser {
 export async function findUserByEmail(
   email: string
 ): Promise<StoredUser | undefined> {
-  const users = await readUsers();
-  return users.find(
-    (user) => user.email.toLowerCase() === email.toLowerCase()
-  );
+  await ensureDefaultAdmin();
+  const col = await getCollection<UserDocument>(COLLECTION);
+  const doc = await col.findOne({
+    email: new RegExp(`^${email.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i"),
+  });
+  return doc ? toStoredUser(doc) : undefined;
 }
 
 export async function findUserById(
   id: string
 ): Promise<StoredUser | undefined> {
-  const users = await readUsers();
-  return users.find((user) => user.id === id);
+  await ensureDefaultAdmin();
+  const col = await getCollection<UserDocument>(COLLECTION);
+  const doc = await col.findOne({ id });
+  return doc ? toStoredUser(doc) : undefined;
 }
 
 export async function getAllUsers(): Promise<PublicUser[]> {
-  const users = await readUsers();
-  return users.map(toPublicUser);
+  await ensureDefaultAdmin();
+  const col = await getCollection<UserDocument>(COLLECTION);
+  const docs = await col.find().toArray();
+  return docs.map((doc) => toPublicUser(toStoredUser(doc)));
 }
 
 export async function createUser(input: {
@@ -117,10 +95,12 @@ export async function createUser(input: {
   email: string;
   password: string;
 }): Promise<StoredUser> {
-  const users = await readUsers();
-  const existing = users.find(
-    (user) => user.email.toLowerCase() === input.email.toLowerCase()
-  );
+  await ensureDefaultAdmin();
+  const col = await getCollection<UserDocument>(COLLECTION);
+
+  const existing = await col.findOne({
+    email: new RegExp(`^${input.email.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i"),
+  });
 
   if (existing) {
     throw new Error("EMAIL_EXISTS");
@@ -135,8 +115,7 @@ export async function createUser(input: {
     createdAt: new Date().toISOString(),
   };
 
-  users.push(user);
-  await writeUsers(users);
+  await col.insertOne(user as UserDocument);
   return user;
 }
 
@@ -144,21 +123,21 @@ export async function updateUserRole(
   id: string,
   role: UserRole
 ): Promise<StoredUser | null> {
-  const users = await readUsers();
-  const index = users.findIndex((user) => user.id === id);
-  if (index === -1) return null;
+  await ensureDefaultAdmin();
+  const col = await getCollection<UserDocument>(COLLECTION);
+  const doc = await col.findOne({ id });
+  if (!doc) return null;
 
-  const target = users[index];
-  if (target.role === role) return target;
+  const user = toStoredUser(doc);
+  if (user.role === role) return user;
 
-  if (target.role === "admin" && role === "user") {
-    const adminCount = users.filter((user) => user.role === "admin").length;
+  if (user.role === "admin" && role === "user") {
+    const adminCount = await col.countDocuments({ role: "admin" });
     if (adminCount <= 1) {
       throw new Error("LAST_ADMIN");
     }
   }
 
-  users[index] = { ...target, role };
-  await writeUsers(users);
-  return users[index];
+  await col.updateOne({ id }, { $set: { role } });
+  return { ...user, role };
 }

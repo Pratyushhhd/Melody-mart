@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/admin-auth";
-import { updateOrderStatus } from "@/lib/orders-db";
-import type { OrderStatus } from "@/lib/types";
+import { connectMongoose } from "@/lib/mongoose";
+import { OrderModel } from "@/models/Order";
+import type { Order, ShippingAddress, OrderStatus } from "@/lib/types";
 
 const VALID_STATUSES: OrderStatus[] = [
   "pending",
@@ -11,6 +12,32 @@ const VALID_STATUSES: OrderStatus[] = [
   "delivered",
   "cancelled",
 ];
+
+function serializeOrder(doc: Record<string, unknown>): Order {
+  return {
+    id: doc.orderId as string,
+    orderId: doc.orderId as string,
+    userId: doc.userId as string,
+    customerName: doc.customerName as string,
+    customerEmail: doc.customerEmail as string,
+    items: doc.items as Order["items"],
+    shippingAddress: doc.shippingAddress as ShippingAddress,
+    subtotal: doc.subtotal as number,
+    deliveryFee: doc.deliveryFee as number,
+    total: doc.total as number,
+    status: doc.status as OrderStatus,
+    createdAt:
+      doc.createdAt instanceof Date
+        ? doc.createdAt.toISOString()
+        : String(doc.createdAt),
+    updatedAt:
+      doc.updatedAt instanceof Date
+        ? doc.updatedAt.toISOString()
+        : String(doc.updatedAt),
+  };
+}
+
+export const dynamic = "force-dynamic";
 
 export async function PATCH(
   request: Request,
@@ -38,10 +65,18 @@ export async function PATCH(
     );
   }
 
-  const order = await updateOrderStatus(id, body.status as OrderStatus);
-  if (!order) {
+  await connectMongoose();
+
+  const doc = await OrderModel.findOneAndUpdate(
+    { orderId: id },
+    { $set: { status: body.status } },
+    { new: true }
+  ).lean();
+
+  if (!doc) {
     return NextResponse.json({ error: "Order not found." }, { status: 404 });
   }
 
+  const order = serializeOrder(doc as unknown as Record<string, unknown>);
   return NextResponse.json({ order });
 }

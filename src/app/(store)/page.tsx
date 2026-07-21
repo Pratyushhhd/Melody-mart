@@ -4,6 +4,8 @@ import ProductCard from "@/components/layout/ProductCard";
 import { Button } from "@/components/ui/button";
 import { getProducts } from "@/lib/products-db";
 
+export const dynamic = "force-dynamic";
+
 const features = [
   {
     icon: Truck,

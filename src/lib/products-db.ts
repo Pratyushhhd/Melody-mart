@@ -1,40 +1,51 @@
 import { randomUUID } from "crypto";
-import fs from "fs/promises";
-import path from "path";
+import { getCollection } from "./mongodb";
 import { defaultProducts } from "./data";
 import type { Product } from "./types";
 
-const PRODUCTS_FILE = path.join(process.cwd(), "data", "products.json");
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type
+interface ProductDocument extends Product {}
 
-async function readProducts(): Promise<Product[]> {
-  try {
-    const data = await fs.readFile(PRODUCTS_FILE, "utf-8");
-    return JSON.parse(data) as Product[];
-  } catch {
-    await fs.mkdir(path.dirname(PRODUCTS_FILE), { recursive: true });
-    await fs.writeFile(PRODUCTS_FILE, JSON.stringify(defaultProducts, null, 2));
-    return defaultProducts;
+const COLLECTION = "products";
+
+let seeded = false;
+
+async function ensureSeeded(): Promise<void> {
+  if (seeded) return;
+  const col = await getCollection<ProductDocument>(COLLECTION);
+  const count = await col.countDocuments();
+  if (count === 0 && defaultProducts.length > 0) {
+    await col.insertMany(defaultProducts as ProductDocument[]);
   }
+  seeded = true;
 }
 
-async function writeProducts(products: Product[]): Promise<void> {
-  await fs.mkdir(path.dirname(PRODUCTS_FILE), { recursive: true });
-  await fs.writeFile(PRODUCTS_FILE, JSON.stringify(products, null, 2));
+function toProduct(doc: ProductDocument): Product {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { _id, ...rest } = doc as ProductDocument & { _id?: unknown };
+  return rest;
 }
 
 export async function getProducts(): Promise<Product[]> {
-  return readProducts();
+  await ensureSeeded();
+  const col = await getCollection<ProductDocument>(COLLECTION);
+  const docs = await col.find().toArray();
+  return docs.map(toProduct);
 }
 
 export async function getProductById(id: string): Promise<Product | undefined> {
-  const products = await readProducts();
-  return products.find((product) => product.id === id);
+  await ensureSeeded();
+  const col = await getCollection<ProductDocument>(COLLECTION);
+  const doc = await col.findOne({ id });
+  return doc ? toProduct(doc) : undefined;
 }
 
 export async function createProduct(
   input: Omit<Product, "id">
 ): Promise<Product> {
-  const products = await readProducts();
+  await ensureSeeded();
+  const col = await getCollection<ProductDocument>(COLLECTION);
+
   const product: Product = {
     id: randomUUID(),
     name: input.name.trim(),
@@ -44,8 +55,7 @@ export async function createProduct(
     description: input.description.trim(),
   };
 
-  products.push(product);
-  await writeProducts(products);
+  await col.insertOne(product as ProductDocument);
   return product;
 }
 
@@ -53,35 +63,30 @@ export async function updateProduct(
   id: string,
   input: Partial<Omit<Product, "id">>
 ): Promise<Product | null> {
-  const products = await readProducts();
-  const index = products.findIndex((product) => product.id === id);
-  if (index === -1) return null;
+  await ensureSeeded();
+  const col = await getCollection<ProductDocument>(COLLECTION);
+  const doc = await col.findOne({ id });
+  if (!doc) return null;
 
-  const updated: Product = {
-    ...products[index],
-    name: input.name !== undefined ? input.name.trim() : products[index].name,
-    category:
-      input.category !== undefined
-        ? input.category.trim()
-        : products[index].category,
-    image:
-      input.image !== undefined ? input.image.trim() : products[index].image,
-    description:
-      input.description !== undefined
-        ? input.description.trim()
-        : products[index].description,
-    price: input.price !== undefined ? input.price : products[index].price,
-  };
+  const updateFields: Record<string, unknown> = {};
+  if (input.name !== undefined) updateFields.name = input.name.trim();
+  if (input.category !== undefined) updateFields.category = input.category.trim();
+  if (input.image !== undefined) updateFields.image = input.image.trim();
+  if (input.description !== undefined) updateFields.description = input.description.trim();
+  if (input.price !== undefined) updateFields.price = input.price;
 
-  products[index] = updated;
-  await writeProducts(products);
-  return updated;
+  if (Object.keys(updateFields).length > 0) {
+    await col.updateOne({ id }, { $set: updateFields });
+  }
+
+  const updated = await col.findOne({ id });
+  if (!updated) return null;
+  return toProduct(updated);
 }
 
 export async function deleteProduct(id: string): Promise<boolean> {
-  const products = await readProducts();
-  const next = products.filter((product) => product.id !== id);
-  if (next.length === products.length) return false;
-  await writeProducts(next);
-  return true;
+  await ensureSeeded();
+  const col = await getCollection<ProductDocument>(COLLECTION);
+  const result = await col.deleteOne({ id });
+  return result.deletedCount > 0;
 }

@@ -7,7 +7,7 @@ import {
   ArrowLeft,
   Check,
   Clock,
-  Mail,
+  Loader2,
   MapPin,
   Package,
   ShoppingBag,
@@ -33,57 +33,35 @@ const PROVINCES = [
 
 const STORE_EMAIL = "hello@pmusic.com.np";
 
-function buildOrderEmailBody(
-  order: Order,
-  items: { name: string; quantity: number; price: number }[]
-): string {
-  const lines = [
-    `Order Confirmation - #${order.id.slice(0, 8).toUpperCase()}`,
-    ``,
-    `Hi ${order.shippingAddress.fullName},`,
-    ``,
-    `Thank you for your order! Here are your order details:`,
-    ``,
-    `--- ORDER DETAILS ---`,
-    `Order ID: ${order.id}`,
-    `Date: ${new Date(order.createdAt).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })}`,
-    `Status: ${order.status.charAt(0).toUpperCase() + order.status.slice(1)}`,
-    ``,
-    `--- ITEMS ---`,
-    ...items.map(
-      (item) =>
-        `${item.name} x${item.quantity} — ${formatPrice(item.price * item.quantity)}`
-    ),
-    ``,
-    `Subtotal: ${formatPrice(order.subtotal)}`,
-    `Delivery: ${order.deliveryFee === 0 ? "Free" : formatPrice(order.deliveryFee)}`,
-    `Total: ${formatPrice(order.total)}`,
-    ``,
-    `--- SHIPPING ADDRESS ---`,
-    order.shippingAddress.fullName,
-    order.shippingAddress.phone,
-    order.shippingAddress.address,
-    `${order.shippingAddress.city}, ${order.shippingAddress.province}`,
-    order.shippingAddress.note ? `Note: ${order.shippingAddress.note}` : "",
-    ``,
-    `--- PAYMENT ---`,
-    `Payment will be arranged upon delivery.`,
-    ``,
-    `We'll contact you soon to confirm your order.`,
-    ``,
-    `Best regards,`,
-    `P-MUSIC Team`,
-    `https://pmusic.com.np`,
-  ];
-  return lines.filter((l) => l !== undefined).join("\n");
+interface FormErrors {
+  fullName?: string;
+  phone?: string;
+  address?: string;
+  city?: string;
 }
 
-function buildMailtoUrl(
-  to: string,
-  subject: string,
-  body: string
-): string {
-  return `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+function validateForm(form: ShippingAddress): FormErrors {
+  const errors: FormErrors = {};
+
+  if (!form.fullName.trim()) {
+    errors.fullName = "Full name is required.";
+  }
+
+  if (!form.phone.trim()) {
+    errors.phone = "Phone number is required.";
+  } else if (!/^\+?977?\d{7,10}$/.test(form.phone.replace(/\s/g, ""))) {
+    errors.phone = "Enter a valid Nepali phone number (e.g. 98XXXXXXXX).";
+  }
+
+  if (!form.address.trim()) {
+    errors.address = "Street address is required.";
+  }
+
+  if (!form.city.trim()) {
+    errors.city = "City is required.";
+  }
+
+  return errors;
 }
 
 export default function CheckoutPage() {
@@ -98,6 +76,7 @@ export default function CheckoutPage() {
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState("");
   const [placedOrder, setPlacedOrder] = useState<Order | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<FormErrors>({});
 
   const [form, setForm] = useState<ShippingAddress>({
     fullName: "",
@@ -129,10 +108,22 @@ export default function CheckoutPage() {
 
   const updateField = (field: keyof ShippingAddress, value: string) => {
     setForm((prev) => ({ ...prev, [field]: value }));
+    if (fieldErrors[field as keyof FormErrors]) {
+      setFieldErrors((prev) => {
+        const copy = { ...prev };
+        delete copy[field as keyof FormErrors];
+        return copy;
+      });
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    const errors = validateForm(form);
+    setFieldErrors(errors);
+    if (Object.keys(errors).length > 0) return;
+
     if (items.length === 0) return;
 
     setSubmitting(true);
@@ -172,15 +163,15 @@ export default function CheckoutPage() {
 
   const emailData = useMemo(() => {
     if (!placedOrder) return null;
-    const subject = `Order #${placedOrder.id.slice(0, 8).toUpperCase()} — P-MUSIC`;
-    const body = buildOrderEmailBody(placedOrder, placedOrder.items);
-    return { subject, body };
+    const subject = `Order #${placedOrder.id?.slice(0, 8).toUpperCase() ?? ""} — P-MUSIC`;
+    return { subject };
   }, [placedOrder]);
 
   if (authLoading) {
     return (
       <div className="container mx-auto flex min-h-[60vh] items-center justify-center px-4 py-10">
-        <p className="text-zinc-400">Loading checkout...</p>
+        <Loader2 className="h-6 w-6 animate-spin text-purple-400" />
+        <p className="ml-3 text-zinc-400">Loading checkout...</p>
       </div>
     );
   }
@@ -196,36 +187,13 @@ export default function CheckoutPage() {
         <h1 className="text-3xl font-bold">Order Placed!</h1>
         <p className="mt-3 max-w-md text-zinc-400">
           Your order has been placed successfully. A confirmation email has been
-          prepared — your default email client will open to send it.
+          sent to <strong>{placedOrder.customerEmail}</strong>.
         </p>
         <p className="mt-2 text-sm text-zinc-500">
-          Order ID: <span className="font-mono text-zinc-300">{placedOrder.id}</span>
+          Order ID: <span className="font-mono text-zinc-300">{placedOrder.orderId ?? placedOrder.id}</span>
         </p>
 
-        {/* Email Actions */}
         <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-          {emailData && (
-            <a
-              href={buildMailtoUrl(
-                user.email,
-                emailData.subject,
-                emailData.body
-              )}
-              onClick={(e) => {
-                e.preventDefault();
-                window.location.href = buildMailtoUrl(
-                  user.email,
-                  emailData.subject,
-                  emailData.body
-                );
-              }}
-            >
-              <Button>
-                <Mail className="mr-2 h-4 w-4" />
-                Send Confirmation Email
-              </Button>
-            </a>
-          )}
           <Link href="/account">
             <Button variant="outline">View My Orders</Button>
           </Link>
@@ -235,9 +203,9 @@ export default function CheckoutPage() {
         </div>
 
         <p className="mt-6 max-w-sm text-xs text-zinc-500">
-          The confirmation email includes your order details, items, shipping
-          address, and total. You can also forward it to{" "}
-          <span className="text-zinc-400">{STORE_EMAIL}</span> for any changes.
+          If you don&apos;t see the email in your inbox, please check your spam
+          folder or contact us at{" "}
+          <span className="text-zinc-400">{STORE_EMAIL}</span>.
         </p>
       </div>
     );
@@ -305,6 +273,9 @@ export default function CheckoutPage() {
                   value={form.fullName}
                   onChange={(e) => updateField("fullName", e.target.value)}
                 />
+                {fieldErrors.fullName && (
+                  <p className="mt-1 text-xs text-red-400">{fieldErrors.fullName}</p>
+                )}
               </div>
               <div className="sm:col-span-2">
                 <label
@@ -321,6 +292,9 @@ export default function CheckoutPage() {
                   value={form.phone}
                   onChange={(e) => updateField("phone", e.target.value)}
                 />
+                {fieldErrors.phone && (
+                  <p className="mt-1 text-xs text-red-400">{fieldErrors.phone}</p>
+                )}
               </div>
               <div className="sm:col-span-2">
                 <label
@@ -336,6 +310,9 @@ export default function CheckoutPage() {
                   value={form.address}
                   onChange={(e) => updateField("address", e.target.value)}
                 />
+                {fieldErrors.address && (
+                  <p className="mt-1 text-xs text-red-400">{fieldErrors.address}</p>
+                )}
               </div>
               <div>
                 <label
@@ -351,6 +328,9 @@ export default function CheckoutPage() {
                   value={form.city}
                   onChange={(e) => updateField("city", e.target.value)}
                 />
+                {fieldErrors.city && (
+                  <p className="mt-1 text-xs text-red-400">{fieldErrors.city}</p>
+                )}
               </div>
               <div>
                 <label
@@ -476,7 +456,7 @@ export default function CheckoutPage() {
             >
               {submitting ? (
                 <>
-                  <Clock className="mr-2 h-4 w-4 animate-spin" />
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                   Placing Order...
                 </>
               ) : (

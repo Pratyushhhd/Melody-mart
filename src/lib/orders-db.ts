@@ -1,24 +1,16 @@
 import { randomUUID } from "crypto";
-import fs from "fs/promises";
-import path from "path";
+import { getCollection } from "./mongodb";
 import type { Order, OrderStatus, ShippingAddress } from "./types";
 
-const ORDERS_FILE = path.join(process.cwd(), "data", "orders.json");
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type
+interface OrderDocument extends Order {}
 
-async function readOrders(): Promise<Order[]> {
-  try {
-    const data = await fs.readFile(ORDERS_FILE, "utf-8");
-    return JSON.parse(data) as Order[];
-  } catch {
-    await fs.mkdir(path.dirname(ORDERS_FILE), { recursive: true });
-    await fs.writeFile(ORDERS_FILE, "[]");
-    return [];
-  }
-}
+const COLLECTION = "orders";
 
-async function writeOrders(orders: Order[]): Promise<void> {
-  await fs.mkdir(path.dirname(ORDERS_FILE), { recursive: true });
-  await fs.writeFile(ORDERS_FILE, JSON.stringify(orders, null, 2));
+function toOrder(doc: OrderDocument): Order {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { _id, ...rest } = doc as OrderDocument & { _id?: unknown };
+  return rest;
 }
 
 export async function createOrder(input: {
@@ -30,7 +22,7 @@ export async function createOrder(input: {
   subtotal: number;
   deliveryFee: number;
 }): Promise<Order> {
-  const orders = await readOrders();
+  const col = await getCollection<OrderDocument>(COLLECTION);
   const now = new Date().toISOString();
 
   const order: Order = {
@@ -48,60 +40,56 @@ export async function createOrder(input: {
     updatedAt: now,
   };
 
-  orders.push(order);
-  await writeOrders(orders);
+  await col.insertOne(order as OrderDocument);
   return order;
 }
 
 export async function getOrdersByUser(userId: string): Promise<Order[]> {
-  const orders = await readOrders();
-  return orders
-    .filter((order) => order.userId === userId)
-    .sort(
-      (a, b) =>
-        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-    );
+  const col = await getCollection<OrderDocument>(COLLECTION);
+  const docs = await col
+    .find({ userId })
+    .sort({ createdAt: -1 })
+    .toArray();
+  return docs.map(toOrder);
 }
 
 export async function getOrderById(id: string): Promise<Order | undefined> {
-  const orders = await readOrders();
-  return orders.find((order) => order.id === id);
+  const col = await getCollection<OrderDocument>(COLLECTION);
+  const doc = await col.findOne({ id });
+  return doc ? toOrder(doc) : undefined;
 }
 
 export async function getAllOrders(): Promise<Order[]> {
-  const orders = await readOrders();
-  return orders.sort(
-    (a, b) =>
-      new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-  );
+  const col = await getCollection<OrderDocument>(COLLECTION);
+  const docs = await col.find().sort({ createdAt: -1 }).toArray();
+  return docs.map(toOrder);
 }
 
 export async function updateOrderStatus(
   id: string,
   status: OrderStatus
 ): Promise<Order | null> {
-  const orders = await readOrders();
-  const index = orders.findIndex((order) => order.id === id);
-  if (index === -1) return null;
+  const col = await getCollection<OrderDocument>(COLLECTION);
+  const doc = await col.findOne({ id });
+  if (!doc) return null;
 
-  orders[index] = {
-    ...orders[index],
-    status,
-    updatedAt: new Date().toISOString(),
-  };
+  await col.updateOne(
+    { id },
+    { $set: { status, updatedAt: new Date().toISOString() } }
+  );
 
-  await writeOrders(orders);
-  return orders[index];
+  const updated = await col.findOne({ id });
+  return updated ? toOrder(updated) : null;
 }
 
 export async function getOrderCount(): Promise<number> {
-  const orders = await readOrders();
-  return orders.length;
+  const col = await getCollection<OrderDocument>(COLLECTION);
+  return col.countDocuments();
 }
 
 export async function getOrderCountByStatus(
   status: OrderStatus
 ): Promise<number> {
-  const orders = await readOrders();
-  return orders.filter((order) => order.status === status).length;
+  const col = await getCollection<OrderDocument>(COLLECTION);
+  return col.countDocuments({ status });
 }

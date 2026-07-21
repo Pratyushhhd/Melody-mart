@@ -1,11 +1,42 @@
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/admin-auth";
-import { getAllOrders } from "@/lib/orders-db";
+import { connectMongoose } from "@/lib/mongoose";
+import { OrderModel } from "@/models/Order";
+
+export const dynamic = "force-dynamic";
+import type { Order, ShippingAddress, OrderStatus } from "@/lib/types";
+
+function serializeOrder(doc: Record<string, unknown>): Order {
+  return {
+    id: doc.orderId as string,
+    orderId: doc.orderId as string,
+    userId: doc.userId as string,
+    customerName: doc.customerName as string,
+    customerEmail: doc.customerEmail as string,
+    items: doc.items as Order["items"],
+    shippingAddress: doc.shippingAddress as ShippingAddress,
+    subtotal: doc.subtotal as number,
+    deliveryFee: doc.deliveryFee as number,
+    total: doc.total as number,
+    status: doc.status as OrderStatus,
+    createdAt:
+      doc.createdAt instanceof Date
+        ? doc.createdAt.toISOString()
+        : String(doc.createdAt),
+    updatedAt:
+      doc.updatedAt instanceof Date
+        ? doc.updatedAt.toISOString()
+        : String(doc.updatedAt),
+  };
+}
 
 export async function GET() {
   const { error } = await requireAdmin();
   if (error) return error;
 
-  const orders = await getAllOrders();
+  await connectMongoose();
+  const docs = await OrderModel.find().sort({ createdAt: -1 }).lean();
+
+  const orders = docs.map((doc) => serializeOrder(doc as unknown as Record<string, unknown>));
   return NextResponse.json({ orders });
 }
