@@ -6,10 +6,16 @@ export interface ProductInput {
   category?: string;
   image?: string;
   description?: string;
+  stock?: number;
+  specs?: Record<string, string>;
 }
 
 function isValidPrice(price: number): boolean {
   return Number.isFinite(price) && price >= 0;
+}
+
+function isValidStock(stock: number): boolean {
+  return Number.isInteger(stock) && stock >= 0;
 }
 
 export function validateProductCreate(
@@ -33,9 +39,24 @@ export function validateProductCreate(
     };
   }
 
+  if (body.stock == null || !isValidStock(body.stock)) {
+    return {
+      ok: false,
+      error: "Stock must be a valid whole number zero or greater.",
+    };
+  }
+
   return {
     ok: true,
-    data: { name, price: body.price, category, image, description },
+    data: {
+      name,
+      price: body.price,
+      category,
+      image,
+      description,
+      stock: body.stock,
+      specs: body.specs ?? undefined,
+    },
   };
 }
 
@@ -80,6 +101,20 @@ export function validateProductUpdate(
       };
     }
     data.price = body.price;
+  }
+
+  if (body.stock !== undefined) {
+    if (!isValidStock(body.stock)) {
+      return {
+        ok: false,
+        error: "Stock must be a valid whole number zero or greater.",
+      };
+    }
+    data.stock = body.stock;
+  }
+
+  if (body.specs !== undefined) {
+    data.specs = body.specs;
   }
 
   if (Object.keys(data).length === 0) {

@@ -22,6 +22,8 @@ export async function POST(request: Request) {
       category?: string;
       image?: string;
       description?: string;
+      stock?: number;
+      specs?: Record<string, string>;
     };
 
     const validation = validateProductCreate(body);

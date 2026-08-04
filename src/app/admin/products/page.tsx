@@ -1,12 +1,12 @@
 "use client";
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
-import { Pencil, Plus, Trash2, Search, AlertCircle, Package, Loader2 } from "lucide-react";
+import { Pencil, Plus, Trash2, Search, AlertCircle, Package, Loader2, Boxes } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ProductImage } from "@/components/ui/product-image";
 import { isAllowedImageHost } from "@/lib/image-hosts";
-import { formatPrice } from "@/lib/utils";
+import { formatPrice, cn } from "@/lib/utils";
 import type { Product } from "@/lib/types";
 
 const emptyForm = {
@@ -15,6 +15,7 @@ const emptyForm = {
   category: "",
   image: "",
   description: "",
+  stock: "",
 };
 
 export default function AdminProductsPage() {
@@ -81,6 +82,7 @@ export default function AdminProductsPage() {
       category: product.category,
       image: product.image,
       description: product.description,
+      stock: String(product.stock ?? 0),
     });
   };
 
@@ -95,6 +97,7 @@ export default function AdminProductsPage() {
       category: form.category,
       image: form.image,
       description: form.description,
+      stock: Number(form.stock),
     };
 
     try {
@@ -152,6 +155,11 @@ export default function AdminProductsPage() {
     }
   };
 
+  const totalStock = useMemo(
+    () => products.reduce((sum, p) => sum + (p.stock ?? 0), 0),
+    [products]
+  );
+
   return (
     <div>
       <div className="mb-6">
@@ -200,19 +208,35 @@ export default function AdminProductsPage() {
                   placeholder="e.g. Fender Stratocaster"
                 />
               </div>
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-zinc-400">
-                  Price (Rs.)
-                </label>
-                <Input
-                  type="number"
-                  min="0"
-                  step="1"
-                  value={form.price}
-                  onChange={(e) => setForm({ ...form, price: e.target.value })}
-                  required
-                  placeholder="e.g. 85000"
-                />
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-zinc-400">
+                    Price (Rs.)
+                  </label>
+                  <Input
+                    type="number"
+                    min="0"
+                    step="1"
+                    value={form.price}
+                    onChange={(e) => setForm({ ...form, price: e.target.value })}
+                    required
+                    placeholder="e.g. 85000"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-zinc-400">
+                    Stock
+                  </label>
+                  <Input
+                    type="number"
+                    min="0"
+                    step="1"
+                    value={form.stock}
+                    onChange={(e) => setForm({ ...form, stock: e.target.value })}
+                    required
+                    placeholder="e.g. 10"
+                  />
+                </div>
               </div>
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-zinc-400">
@@ -323,14 +347,22 @@ export default function AdminProductsPage() {
             </select>
           </div>
 
+          <div className="mb-3 flex items-center gap-4 text-xs text-zinc-500">
+            <span className="flex items-center gap-1.5">
+              <Boxes className="h-3.5 w-3.5" />
+              Total stock: <span className="font-medium text-zinc-300">{totalStock} units</span>
+            </span>
+          </div>
+
           <div className="glass-panel overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[640px] text-left text-sm">
+              <table className="w-full min-w-[720px] text-left text-sm">
                 <thead className="border-b border-white/10 bg-white/5 text-zinc-500">
                   <tr>
                     <th className="px-4 py-3 font-medium">Product</th>
                     <th className="px-4 py-3 font-medium">Category</th>
                     <th className="px-4 py-3 font-medium">Price</th>
+                    <th className="px-4 py-3 font-medium">Stock</th>
                     <th className="px-4 py-3 font-medium text-right">Actions</th>
                   </tr>
                 </thead>
@@ -366,6 +398,20 @@ export default function AdminProductsPage() {
                       </td>
                       <td className="px-4 py-3 font-medium text-purple-400">
                         {formatPrice(product.price)}
+                      </td>
+                      <td className="px-4 py-3">
+                        <span
+                          className={cn(
+                            "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium",
+                            (product.stock ?? 0) === 0
+                              ? "border border-red-500/20 bg-red-500/10 text-red-400"
+                              : (product.stock ?? 0) <= 5
+                                ? "border border-amber-500/20 bg-amber-500/10 text-amber-400"
+                                : "border border-emerald-500/20 bg-emerald-500/10 text-emerald-400"
+                          )}
+                        >
+                          {(product.stock ?? 0) === 0 ? "Out of stock" : `${product.stock} units`}
+                        </span>
                       </td>
                       <td className="px-4 py-3 text-right">
                         <div className="flex justify-end gap-2">

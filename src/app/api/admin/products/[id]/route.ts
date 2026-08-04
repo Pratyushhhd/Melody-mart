@@ -19,6 +19,8 @@ export async function PATCH(
       category?: string;
       image?: string;
       description?: string;
+      stock?: number;
+      specs?: Record<string, string>;
     };
 
     const validation = validateProductUpdate(body);

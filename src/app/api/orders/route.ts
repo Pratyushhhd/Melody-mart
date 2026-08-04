@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/session";
 import { connectMongoose } from "@/lib/mongoose";
 import { OrderModel } from "@/models/Order";
-import { getProductById } from "@/lib/products-db";
+import { getProductById, decrementStock, restoreStock } from "@/lib/products-db";
 import { generateOrderId } from "@/utils/generateOrderId";
 import { sendOrderConfirmationEmail } from "@/lib/email";
 import type { OrderItem, Order, OrderStatus, ShippingAddress } from "@/lib/types";
@@ -92,6 +92,7 @@ export async function POST(request: Request) {
 
   const orderItems: OrderItem[] = [];
   let subtotal = 0;
+  const stockDecremented: { id: string; quantity: number }[] = [];
 
   for (const cartItem of body.items) {
     const product = await getProductById(cartItem.id);
@@ -99,6 +100,15 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           error: `Product not found: ${cartItem.id}. Please refresh your cart.`,
+        },
+        { status: 400 }
+      );
+    }
+
+    if ((product.stock ?? 0) < cartItem.quantity) {
+      return NextResponse.json(
+        {
+          error: `Insufficient stock for "${product.name}". Available: ${product.stock ?? 0}, requested: ${cartItem.quantity}.`,
         },
         { status: 400 }
       );
@@ -114,6 +124,20 @@ export async function POST(request: Request) {
 
     orderItems.push(orderItem);
     subtotal += product.price * cartItem.quantity;
+  }
+
+  for (const cartItem of body.items) {
+    const success = await decrementStock(cartItem.id, cartItem.quantity);
+    if (!success) {
+      for (const prev of stockDecremented) {
+        await restoreStock(prev.id, prev.quantity);
+      }
+      return NextResponse.json(
+        { error: "Stock is no longer available. Please refresh and try again." },
+        { status: 400 }
+      );
+    }
+    stockDecremented.push({ id: cartItem.id, quantity: cartItem.quantity });
   }
 
   const deliveryFee = subtotal >= 100000 ? 0 : 500;
@@ -147,6 +171,9 @@ export async function POST(request: Request) {
       const savedOrder = await order.save();
 
       if (!savedOrder) {
+        for (const prev of stockDecremented) {
+          await restoreStock(prev.id, prev.quantity);
+        }
         return NextResponse.json(
           { error: "Failed to save order. Please try again." },
           { status: 500 }
@@ -179,6 +206,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ order: serializedOrder }, { status: 201 });
   } catch (err) {
     console.error("Failed to save order:", err);
+    for (const prev of stockDecremented) {
+      await restoreStock(prev.id, prev.quantity);
+    }
     return NextResponse.json(
       { error: "Failed to save order. Please try again." },
       { status: 500 }

@@ -7,6 +7,8 @@ export interface Product {
   category: string;
   image: string;
   description: string;
+  stock: number;
+  specs?: Record<string, string>;
 }
 
 export interface CartItem extends Product {

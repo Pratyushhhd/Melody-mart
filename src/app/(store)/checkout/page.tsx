@@ -103,6 +103,12 @@ export default function CheckoutPage() {
     }
   }, [authLoading, user, router]);
 
+  useEffect(() => {
+    if (user) {
+      setForm((prev) => ({ ...prev, fullName: user.name }));
+    }
+  }, [user]);
+
   const deliveryFee = total >= 100000 ? 0 : 500;
   const grandTotal = total + deliveryFee;
 

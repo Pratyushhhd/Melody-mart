@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect } from "react";
-import { Minus, Plus, ShoppingBag, Trash2 } from "lucide-react";
+import { Minus, Plus, ShoppingBag, Trash2, AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ProductImage } from "@/components/ui/product-image";
 import { useCartStore } from "@/store/cart";
@@ -60,63 +60,85 @@ export default function CartPage() {
 
       <div className="grid gap-8 lg:grid-cols-[1fr_320px]">
         <div className="space-y-4">
-          {items.map((item) => (
-            <div key={item.id} className="glass-panel flex gap-4 p-4">
-              <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded-lg bg-zinc-900">
-                <ProductImage
-                  src={item.image}
-                  alt={item.name}
-                  fill
-                  sizes="96px"
-                  className="object-cover"
-                />
-              </div>
-              <div className="flex flex-1 flex-col justify-between gap-3 sm:flex-row sm:items-center">
-                <div>
-                  <h2 className="font-semibold">{item.name}</h2>
-                  <p className="text-sm text-zinc-400">{item.category}</p>
-                  <p className="mt-1 font-medium text-purple-400">
-                    {formatPrice(item.price)}
-                  </p>
-                </div>
-                <div className="flex items-center gap-3">
-                  <div className="flex items-center rounded-lg border border-white/10">
+          {items.map((item) => {
+            const stock = item.stock ?? 0;
+            const atMax = stock > 0 && item.quantity >= stock;
+            const outOfStock = stock <= 0;
+
+            return (
+              <div key={item.id} className="glass-panel flex gap-4 p-4">
+                <Link href={`/product/${item.id}`} className="relative h-24 w-24 shrink-0 overflow-hidden rounded-lg bg-zinc-900">
+                  <ProductImage
+                    src={item.image}
+                    alt={item.name}
+                    fill
+                    sizes="96px"
+                    className="object-cover"
+                  />
+                </Link>
+                <div className="flex flex-1 flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                  <div>
+                    <Link href={`/product/${item.id}`} className="font-semibold hover:text-purple-200 transition-colors">
+                      {item.name}
+                    </Link>
+                    <p className="text-sm text-zinc-400">{item.category}</p>
+                    <p className="mt-1 font-medium text-purple-400">
+                      {formatPrice(item.price)}
+                    </p>
+                    {outOfStock && (
+                      <p className="mt-1 flex items-center gap-1 text-xs text-red-400">
+                        <AlertTriangle className="h-3 w-3" />
+                        Out of stock — remove this item
+                      </p>
+                    )}
+                    {!outOfStock && stock <= 5 && (
+                      <p className="mt-1 text-xs text-amber-400">
+                        Only {stock} left in stock
+                      </p>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-3">
+                    {!outOfStock && (
+                      <div className="flex items-center rounded-lg border border-white/10">
+                        <button
+                          type="button"
+                          aria-label="Decrease quantity"
+                          className="p-2 hover:bg-white/10"
+                          onClick={() =>
+                            updateQuantity(item.id, item.quantity - 1)
+                          }
+                        >
+                          <Minus className="h-4 w-4" />
+                        </button>
+                        <span className="min-w-8 text-center text-sm">
+                          {item.quantity}
+                        </span>
+                        <button
+                          type="button"
+                          aria-label="Increase quantity"
+                          disabled={atMax}
+                          className="p-2 hover:bg-white/10 disabled:opacity-30"
+                          onClick={() =>
+                            updateQuantity(item.id, item.quantity + 1)
+                          }
+                        >
+                          <Plus className="h-4 w-4" />
+                        </button>
+                      </div>
+                    )}
                     <button
                       type="button"
-                      aria-label="Decrease quantity"
-                      className="p-2 hover:bg-white/10"
-                      onClick={() =>
-                        updateQuantity(item.id, item.quantity - 1)
-                      }
+                      aria-label="Remove item"
+                      className="rounded-lg p-2 text-red-400 hover:bg-red-500/10"
+                      onClick={() => removeItem(item.id)}
                     >
-                      <Minus className="h-4 w-4" />
-                    </button>
-                    <span className="min-w-8 text-center text-sm">
-                      {item.quantity}
-                    </span>
-                    <button
-                      type="button"
-                      aria-label="Increase quantity"
-                      className="p-2 hover:bg-white/10"
-                      onClick={() =>
-                        updateQuantity(item.id, item.quantity + 1)
-                      }
-                    >
-                      <Plus className="h-4 w-4" />
+                      <Trash2 className="h-4 w-4" />
                     </button>
                   </div>
-                  <button
-                    type="button"
-                    aria-label="Remove item"
-                    className="rounded-lg p-2 text-red-400 hover:bg-red-500/10"
-                    onClick={() => removeItem(item.id)}
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
                 </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
 
         <aside className="glass-panel h-fit p-6">
