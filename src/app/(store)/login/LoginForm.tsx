@@ -115,6 +115,14 @@ export default function LoginForm() {
               required
               autoComplete="current-password"
             />
+            <div className="mt-1 text-right">
+              <Link
+                href="/forgot-password"
+                className="text-xs font-medium text-purple-400 hover:text-purple-300"
+              >
+                Forgot Password?
+              </Link>
+            </div>
           </div>
 
           <Button type="submit" className="w-full" disabled={submitting}>

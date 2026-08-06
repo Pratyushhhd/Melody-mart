@@ -171,7 +171,7 @@ function AccountContent() {
           </div>
           <div className="flex-1">
             <h1 className="text-2xl font-bold">My Account</h1>
-            <p className="mt-1 text-zinc-400">Signed in as {user.email}</p>
+            <p className="mt-1 min-w-0 break-all text-zinc-400">Signed in as {user.email}</p>
           </div>
         </div>
 
@@ -180,9 +180,9 @@ function AccountContent() {
             <p className="text-sm text-zinc-400">Name</p>
             <p className="mt-1 font-medium">{user.name}</p>
           </div>
-          <div className="rounded-lg border border-white/10 bg-black/20 p-4">
+          <div className="min-w-0 rounded-lg border border-white/10 bg-black/20 p-4">
             <p className="text-sm text-zinc-400">Email</p>
-            <p className="mt-1 font-medium">{user.email}</p>
+            <p className="mt-1 min-w-0 break-all font-medium">{user.email}</p>
           </div>
           <div className="rounded-lg border border-white/10 bg-black/20 p-4">
             <p className="text-sm text-zinc-400">Role</p>
