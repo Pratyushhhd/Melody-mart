@@ -141,3 +141,16 @@ export async function updateUserRole(
   await col.updateOne({ id }, { $set: { role } });
   return { ...user, role };
 }
+
+export async function countAdmins(): Promise<number> {
+  await ensureDefaultAdmin();
+  const col = await getCollection<UserDocument>(COLLECTION);
+  return col.countDocuments({ role: "admin" });
+}
+
+export async function deleteUser(id: string): Promise<boolean> {
+  await ensureDefaultAdmin();
+  const col = await getCollection<UserDocument>(COLLECTION);
+  const result = await col.deleteOne({ id });
+  return (result.deletedCount ?? 0) > 0;
+}

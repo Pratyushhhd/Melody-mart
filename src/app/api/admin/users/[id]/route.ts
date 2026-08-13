@@ -1,6 +1,12 @@
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/admin-auth";
-import { toPublicUser, updateUserRole } from "@/lib/users-db";
+import {
+  countAdmins,
+  deleteUser,
+  findUserById,
+  toPublicUser,
+  updateUserRole,
+} from "@/lib/users-db";
 import type { UserRole } from "@/lib/types";
 
 export async function PATCH(
@@ -37,6 +43,52 @@ export async function PATCH(
 
     return NextResponse.json(
       { error: "Could not update user role." },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(
+  _request: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const { user, error } = await requireAdmin();
+  if (error) return error;
+
+  const { id } = await params;
+
+  try {
+    if (user.id === id) {
+      return NextResponse.json(
+        { error: "You cannot delete your own account." },
+        { status: 400 }
+      );
+    }
+
+    const target = await findUserById(id);
+    if (!target) {
+      return NextResponse.json({ error: "User not found." }, { status: 404 });
+    }
+
+    if (target.role === "admin") {
+      const adminCount = await countAdmins();
+      if (adminCount <= 1) {
+        return NextResponse.json(
+          { error: "Cannot delete the last admin account." },
+          { status: 400 }
+        );
+      }
+    }
+
+    const deleted = await deleteUser(id);
+    if (!deleted) {
+      return NextResponse.json({ error: "User not found." }, { status: 404 });
+    }
+
+    return NextResponse.json({ success: true });
+  } catch {
+    return NextResponse.json(
+      { error: "Could not delete user." },
       { status: 500 }
     );
   }

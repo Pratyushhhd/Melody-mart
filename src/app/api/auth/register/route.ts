@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
 import { createUser, toPublicUser } from "@/lib/users-db";
 import { setSessionCookie } from "@/lib/session";
-
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+import { getEmailValidationError } from "@/lib/email-validation";
 
 export async function POST(request: Request) {
   try {
@@ -23,11 +22,9 @@ export async function POST(request: Request) {
       );
     }
 
-    if (!EMAIL_PATTERN.test(email)) {
-      return NextResponse.json(
-        { error: "Please enter a valid email address." },
-        { status: 400 }
-      );
+    const emailError = getEmailValidationError(email);
+    if (emailError) {
+      return NextResponse.json({ error: emailError }, { status: 400 });
     }
 
     if (password.length < 6) {

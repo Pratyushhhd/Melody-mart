@@ -4,6 +4,7 @@ import Link from "next/link";
 import { FormEvent, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { getEmailValidationError, INVALID_EMAIL_MESSAGE } from "@/lib/email-validation";
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
@@ -14,6 +15,13 @@ export default function ForgotPasswordPage() {
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
     setError("");
+
+    const emailError = getEmailValidationError(email);
+    if (emailError) {
+      setError(emailError);
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -85,7 +93,13 @@ export default function ForgotPasswordPage() {
                 id="forgot-email"
                 type="email"
                 value={email}
-                onChange={(event) => setEmail(event.target.value)}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setEmail(value);
+                  if (error === INVALID_EMAIL_MESSAGE && !getEmailValidationError(value)) {
+                    setError("");
+                  }
+                }}
                 placeholder="you@example.com"
                 required
                 autoComplete="email"

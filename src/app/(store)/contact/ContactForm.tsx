@@ -3,6 +3,7 @@
 import { FormEvent, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Mail, MapPin, Phone } from "lucide-react";
+import { getEmailValidationError, INVALID_EMAIL_MESSAGE } from "@/lib/email-validation";
 
 const contactDetails = [
   {
@@ -29,10 +30,18 @@ export default function ContactForm() {
   const [message, setMessage] = useState(
     () => searchParams.get("body") ?? ""
   );
+  const [error, setError] = useState("");
   const [sent, setSent] = useState(false);
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
+    setError("");
+
+    const emailError = getEmailValidationError(email);
+    if (emailError) {
+      setError(emailError);
+      return;
+    }
 
     const subject =
       searchParams.get("subject") ?? `Contact from ${name}`;
@@ -63,6 +72,12 @@ export default function ContactForm() {
           </p>
         )}
 
+        {error && (
+          <p className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300">
+            {error}
+          </p>
+        )}
+
         <div>
           <label htmlFor="name" className="mb-2 block text-sm font-medium">
             Name
@@ -87,7 +102,13 @@ export default function ContactForm() {
             name="email"
             type="email"
             value={email}
-            onChange={(event) => setEmail(event.target.value)}
+            onChange={(event) => {
+              const value = event.target.value;
+              setEmail(value);
+              if (error === INVALID_EMAIL_MESSAGE && !getEmailValidationError(value)) {
+                setError("");
+              }
+            }}
             className="w-full rounded-lg border border-white/10 bg-black/40 px-4 py-2 outline-none focus:border-purple-500"
             placeholder="you@example.com"
             required

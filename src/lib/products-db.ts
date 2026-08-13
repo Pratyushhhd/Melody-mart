@@ -7,16 +7,62 @@ import type { Product } from "./types";
 interface ProductDocument extends Product {}
 
 const COLLECTION = "products";
+const META_COLLECTION = "app_meta";
+const SEEDED_PRODUCT_IDS_KEY = "seededProductIds";
+
+interface SeedMetaDocument {
+  key: string;
+  ids: string[];
+}
 
 let seeded = false;
+
+async function getSeededProductIds(): Promise<{
+  ids: Set<string>;
+  exists: boolean;
+}> {
+  const meta = await getCollection<SeedMetaDocument>(META_COLLECTION);
+  const doc = await meta.findOne({ key: SEEDED_PRODUCT_IDS_KEY });
+  return { ids: new Set(doc?.ids ?? []), exists: Boolean(doc) };
+}
+
+async function recordSeededProductIds(ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  const meta = await getCollection<SeedMetaDocument>(META_COLLECTION);
+  await meta.updateOne(
+    { key: SEEDED_PRODUCT_IDS_KEY },
+    { $push: { ids: { $each: ids } } },
+    { upsert: true }
+  );
+}
 
 async function ensureSeeded(): Promise<void> {
   if (seeded) return;
   const col = await getCollection<ProductDocument>(COLLECTION);
   const count = await col.countDocuments();
+  const { ids: seededIds, exists: metaExists } = await getSeededProductIds();
+
+  const existing = await col.find({}, { projection: { id: 1 } }).toArray();
+  const existingIds = new Set(existing.map((doc) => doc.id));
+
   if (count === 0 && defaultProducts.length > 0) {
     await col.insertMany(defaultProducts as ProductDocument[]);
+    await recordSeededProductIds(defaultProducts.map((p) => p.id));
+  } else if (!metaExists) {
+    const backfill = defaultProducts
+      .filter((p) => existingIds.has(p.id))
+      .map((p) => p.id);
+    await recordSeededProductIds(backfill);
   }
+
+  const missing = defaultProducts.filter(
+    (product) => !existingIds.has(product.id) && !seededIds.has(product.id)
+  );
+  if (missing.length > 0) {
+    await col.insertMany(missing as ProductDocument[]);
+    await recordSeededProductIds(missing.map((p) => p.id));
+  }
+
   seeded = true;
 }
 

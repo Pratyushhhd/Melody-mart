@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import nodemailer from "nodemailer";
 import { createPasswordReset } from "@/lib/password-reset-db";
 import { findUserByEmail } from "@/lib/users-db";
+import { getEmailValidationError } from "@/lib/email-validation";
 
 function getTransporter() {
   const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS } = process.env;
@@ -105,6 +106,11 @@ export async function POST(request: Request) {
         { error: "Email is required." },
         { status: 400 }
       );
+    }
+
+    const emailError = getEmailValidationError(email);
+    if (emailError) {
+      return NextResponse.json({ error: emailError }, { status: 400 });
     }
 
     // Always return success to prevent email enumeration

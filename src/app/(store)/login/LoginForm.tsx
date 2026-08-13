@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuthStore } from "@/store/auth";
 import { getSafeRedirectPath } from "@/lib/safe-redirect";
+import { getEmailValidationError, INVALID_EMAIL_MESSAGE } from "@/lib/email-validation";
 import type { PublicUser } from "@/lib/types";
 
 function getPostLoginPath(user: PublicUser, next: string | null) {
@@ -33,6 +34,13 @@ export default function LoginForm() {
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
     setError("");
+
+    const emailError = getEmailValidationError(email);
+    if (emailError) {
+      setError(emailError);
+      return;
+    }
+
     setSubmitting(true);
 
     try {
@@ -95,7 +103,13 @@ export default function LoginForm() {
               id="login-email"
               type="email"
               value={email}
-              onChange={(event) => setEmail(event.target.value)}
+              onChange={(event) => {
+                const value = event.target.value;
+                setEmail(value);
+                if (error === INVALID_EMAIL_MESSAGE && !getEmailValidationError(value)) {
+                  setError("");
+                }
+              }}
               placeholder="you@example.com"
               required
               autoComplete="email"

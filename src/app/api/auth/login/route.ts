@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { verifyPassword } from "@/lib/auth";
 import { findUserByEmail, toPublicUser } from "@/lib/users-db";
 import { setSessionCookie } from "@/lib/session";
+import { getEmailValidationError } from "@/lib/email-validation";
 
 export async function POST(request: Request) {
   try {
@@ -18,6 +19,11 @@ export async function POST(request: Request) {
         { error: "Email and password are required." },
         { status: 400 }
       );
+    }
+
+    const emailError = getEmailValidationError(email);
+    if (emailError) {
+      return NextResponse.json({ error: emailError }, { status: 400 });
     }
 
     const user = await findUserByEmail(email);

@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Heart, ShoppingCart, Star, Check, AlertTriangle } from "lucide-react";
+import { useCallback, useState } from "react";
+import { motion } from "framer-motion";
+import { Heart, ShoppingCart, Check, AlertTriangle } from "lucide-react";
 import { ProductImage } from "@/components/ui/product-image";
 import { useCartStore } from "@/store/cart";
 import { formatPrice, cn } from "@/lib/utils";
@@ -13,63 +14,14 @@ interface ProductCardProps {
   index?: number;
 }
 
-function getDeterministicRating(id: string): number {
-  let hash = 0;
-  for (let i = 0; i < id.length; i++) {
-    hash = (hash * 31 + id.charCodeAt(i)) | 0;
-  }
-  const base = 3.5 + (Math.abs(hash) % 16) / 10;
-  return Math.min(5, Math.round(base * 10) / 10);
-}
-
-function StarRating({ rating }: { rating: number }) {
-  return (
-    <div className="flex items-center gap-1" aria-label={`${rating} out of 5 stars`}>
-      {[1, 2, 3, 4, 5].map((star) => (
-        <Star
-          key={star}
-          className={cn(
-            "h-3.5 w-3.5",
-            star <= Math.round(rating)
-              ? "fill-yellow-400 text-yellow-400"
-              : "fill-zinc-700 text-zinc-700"
-          )}
-        />
-      ))}
-      <span className="ml-1 text-xs font-medium text-zinc-400">{rating}</span>
-    </div>
-  );
-}
-
 export default function ProductCard({ product, index = 0 }: ProductCardProps) {
   const addItem = useCartStore((state) => state.addItem);
   const [added, setAdded] = useState(false);
   const [wishlisted, setWishlisted] = useState(false);
-  const [isVisible, setIsVisible] = useState(false);
-  const cardRef = useRef<HTMLDivElement>(null);
 
-  const rating = getDeterministicRating(product.id);
   const stock = product.stock ?? 0;
   const inStock = stock > 0;
   const lowStock = stock > 0 && stock <= 5;
-
-  useEffect(() => {
-    const node = cardRef.current;
-    if (!node) return;
-
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
-          setIsVisible(true);
-          observer.unobserve(node);
-        }
-      },
-      { threshold: 0.1, rootMargin: "40px" }
-    );
-
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, []);
 
   const handleAdd = useCallback(
     (e: React.MouseEvent) => {
@@ -91,21 +43,23 @@ export default function ProductCard({ product, index = 0 }: ProductCardProps) {
 
   return (
     <Link href={`/product/${product.id}`}>
-      <article
-        ref={cardRef}
+      <motion.article
+        initial={{ opacity: 0, y: 32 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        whileHover={{ y: -8 }}
+        viewport={{ once: true, amount: 0.15, margin: "40px" }}
+        transition={{
+          duration: 0.5,
+          ease: "easeOut",
+          delay: (index % 4) * 0.08,
+        }}
         className={cn(
           "group relative flex flex-col overflow-hidden rounded-2xl",
           "border border-white/[0.08] bg-white/[0.03] backdrop-blur-xl",
           "shadow-[0_4px_24px_rgba(0,0,0,0.2)]",
-          "transition-all duration-[350ms] ease-out",
-          "hover:-translate-y-2 hover:border-purple-500/20 hover:shadow-[0_8px_40px_rgba(147,51,234,0.15),0_0_0_1px_rgba(147,51,234,0.08)]",
-          isVisible
-            ? "translate-y-0 opacity-100"
-            : "translate-y-8 opacity-0"
+          "transition-shadow duration-300",
+          "hover:border-purple-500/20 hover:shadow-[0_8px_40px_rgba(147,51,234,0.15),0_0_0_1px_rgba(147,51,234,0.08)]"
         )}
-        style={{
-          transitionDelay: isVisible ? `${index * 80}ms` : "0ms",
-        }}
       >
         {/* Image Section */}
         <div className="relative aspect-square overflow-hidden bg-zinc-900/80">
@@ -170,9 +124,6 @@ export default function ProductCard({ product, index = 0 }: ProductCardProps) {
 
         {/* Content Section */}
         <div className="flex flex-1 flex-col gap-3 p-5">
-          {/* Rating */}
-          <StarRating rating={rating} />
-
           {/* Title */}
           <h3 className="line-clamp-2 text-[22px] font-bold leading-tight tracking-tight text-white transition-colors duration-300 group-hover:text-purple-200">
             {product.name}
@@ -236,7 +187,7 @@ export default function ProductCard({ product, index = 0 }: ProductCardProps) {
             )}
           </button>
         </div>
-      </article>
+      </motion.article>
     </Link>
   );
 }

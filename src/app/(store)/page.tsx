@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { ArrowRight, Headphones, Shield, Truck } from "lucide-react";
+import { Headphones, Shield, Truck } from "lucide-react";
+import Hero from "@/components/home/Hero";
 import ProductCard from "@/components/layout/ProductCard";
-import { Button } from "@/components/ui/button";
 import { getProducts } from "@/lib/products-db";
 
 export const dynamic = "force-dynamic";
@@ -30,33 +30,7 @@ export default async function Home() {
 
   return (
     <div className="hero-gradient">
-      <section className="container mx-auto px-4 py-16 md:py-24">
-        <div className="mx-auto max-w-3xl text-center">
-          <p className="mb-4 text-sm font-medium uppercase tracking-widest text-purple-400">
-            Nepal&apos;s Music Destination
-          </p>
-          <h1 className="text-4xl font-bold tracking-tight md:text-6xl">
-            Play louder. Sound better.
-          </h1>
-          <p className="mt-6 text-lg text-zinc-400">
-            Discover guitars, drums, keyboards, and audio gear curated for
-            musicians across Nepal.
-          </p>
-          <div className="mt-8 flex flex-col items-center justify-center gap-4 sm:flex-row">
-            <Link href="/shop">
-              <Button size="lg">
-                Shop Now
-                <ArrowRight className="ml-2 h-4 w-4" />
-              </Button>
-            </Link>
-            <Link href="/about">
-              <Button variant="outline" size="lg">
-                Learn More
-              </Button>
-            </Link>
-          </div>
-        </div>
-      </section>
+      <Hero />
 
       <section className="container mx-auto px-4 pb-12">
         <div className="grid gap-4 md:grid-cols-3">

@@ -5,6 +5,7 @@ import { FormEvent, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuthStore } from "@/store/auth";
+import { getEmailValidationError, INVALID_EMAIL_MESSAGE } from "@/lib/email-validation";
 import type { PublicUser } from "@/lib/types";
 
 export default function SignupPage() {
@@ -27,6 +28,12 @@ export default function SignupPage() {
 
     if (password.length < 6) {
       setError("Password must be at least 6 characters.");
+      return;
+    }
+
+    const emailError = getEmailValidationError(email);
+    if (emailError) {
+      setError(emailError);
       return;
     }
 
@@ -99,7 +106,13 @@ export default function SignupPage() {
               id="signup-email"
               type="email"
               value={email}
-              onChange={(event) => setEmail(event.target.value)}
+              onChange={(event) => {
+                const value = event.target.value;
+                setEmail(value);
+                if (error === INVALID_EMAIL_MESSAGE && !getEmailValidationError(value)) {
+                  setError("");
+                }
+              }}
               placeholder="you@example.com"
               required
               autoComplete="email"

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
+import { motion, type Variants } from "framer-motion";
 import {
   ArrowLeft,
   Check,
@@ -32,6 +33,22 @@ const PROVINCES = [
 ];
 
 const STORE_EMAIL = "hello@pmusic.com.np";
+
+const successContainer: Variants = {
+  hidden: {},
+  visible: {
+    transition: { staggerChildren: 0.12, delayChildren: 0.3 },
+  },
+};
+
+const successItem: Variants = {
+  hidden: { opacity: 0, y: 20 },
+  visible: {
+    opacity: 1,
+    y: 0,
+    transition: { duration: 0.5, ease: "easeOut" },
+  },
+};
 
 interface FormErrors {
   fullName?: string;
@@ -187,32 +204,78 @@ export default function CheckoutPage() {
   if (success && placedOrder) {
     return (
       <div className="container mx-auto flex min-h-[60vh] flex-col items-center justify-center px-4 py-16 text-center">
-        <div className="mb-6 flex h-20 w-20 items-center justify-center rounded-full bg-emerald-500/20">
-          <Check className="h-10 w-10 text-emerald-400" />
-        </div>
-        <h1 className="text-3xl font-bold">Order Placed!</h1>
-        <p className="mt-3 max-w-md text-zinc-400">
-          Your order has been placed successfully. A confirmation email has been
-          sent to <strong>{placedOrder.customerEmail}</strong>.
-        </p>
-        <p className="mt-2 text-sm text-zinc-500">
-          Order ID: <span className="font-mono text-zinc-300">{placedOrder.orderId ?? placedOrder.id}</span>
-        </p>
+        <motion.div
+          variants={successContainer}
+          initial="hidden"
+          animate="visible"
+          className="flex flex-col items-center"
+        >
+          <motion.div
+            variants={{
+              hidden: { scale: 0, opacity: 0 },
+              visible: {
+                scale: 1,
+                opacity: 1,
+                transition: { type: "spring", damping: 11, stiffness: 220 },
+              },
+            }}
+            className="relative mb-6 flex h-20 w-20 items-center justify-center rounded-full bg-emerald-500/20"
+          >
+            <motion.span
+              className="absolute inset-0 rounded-full border-2 border-emerald-400/40"
+              initial={{ scale: 1, opacity: 0.8 }}
+              animate={{ scale: 1.9, opacity: 0 }}
+              transition={{
+                duration: 1.5,
+                repeat: Infinity,
+                ease: "easeOut",
+                delay: 0.3,
+              }}
+            />
+            <motion.span
+              initial={{ scale: 0, rotate: -45 }}
+              animate={{ scale: 1, rotate: 0 }}
+              transition={{
+                type: "spring",
+                damping: 10,
+                stiffness: 240,
+                delay: 0.35,
+              }}
+              className="flex"
+            >
+              <Check className="h-10 w-10 text-emerald-400" strokeWidth={2.5} />
+            </motion.span>
+          </motion.div>
 
-        <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-          <Link href="/account">
-            <Button variant="outline">View My Orders</Button>
-          </Link>
-          <Link href="/shop">
-            <Button variant="outline">Continue Shopping</Button>
-          </Link>
-        </div>
+          <motion.h1 variants={successItem} className="text-3xl font-bold">
+            Order Placed!
+          </motion.h1>
+          <motion.p variants={successItem} className="mt-3 max-w-md text-zinc-400">
+            Your order has been placed successfully. A confirmation email has been
+            sent to <strong>{placedOrder.customerEmail}</strong>.
+          </motion.p>
+          <motion.p variants={successItem} className="mt-2 text-sm text-zinc-500">
+            Order ID: <span className="font-mono text-zinc-300">{placedOrder.orderId ?? placedOrder.id}</span>
+          </motion.p>
 
-        <p className="mt-6 max-w-sm text-xs text-zinc-500">
-          If you don&apos;t see the email in your inbox, please check your spam
-          folder or contact us at{" "}
-          <span className="text-zinc-400">{STORE_EMAIL}</span>.
-        </p>
+          <motion.div
+            variants={successItem}
+            className="mt-8 flex flex-col gap-3 sm:flex-row"
+          >
+            <Link href="/account">
+              <Button variant="outline">View My Orders</Button>
+            </Link>
+            <Link href="/shop">
+              <Button variant="outline">Continue Shopping</Button>
+            </Link>
+          </motion.div>
+
+          <motion.p variants={successItem} className="mt-6 max-w-sm text-xs text-zinc-500">
+            If you don&apos;t see the email in your inbox, please check your spam
+            folder or contact us at{" "}
+            <span className="text-zinc-400">{STORE_EMAIL}</span>.
+          </motion.p>
+        </motion.div>
       </div>
     );
   }
@@ -233,7 +296,12 @@ export default function CheckoutPage() {
   }
 
   return (
-    <div className="container mx-auto px-4 py-10">
+    <motion.div
+      initial={{ opacity: 0, y: 16 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.4, ease: "easeOut" }}
+      className="container mx-auto px-4 py-10"
+    >
       <Link
         href="/cart"
         className="mb-8 inline-flex items-center gap-2 text-sm text-zinc-400 transition-colors hover:text-white"
@@ -480,6 +548,6 @@ export default function CheckoutPage() {
           </div>
         </div>
       </form>
-    </div>
+    </motion.div>
   );
 }
