@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
@@ -175,11 +176,15 @@ export default function AdminUsersPage() {
                     className="border-b border-white/5 transition-colors hover:bg-white/[0.02]"
                   >
                     <td className="px-5 py-4">
-                      <div className="flex items-center gap-3">
+                      <Link
+                        href={`/admin/users/${user.id}`}
+                        className="flex items-center gap-3"
+                        title={`View ${user.name}'s profile`}
+                      >
                         <div className="flex h-9 w-9 items-center justify-center rounded-full bg-purple-600/20 text-xs font-bold text-purple-400">
                           {user.name.charAt(0).toUpperCase()}
                         </div>
-                        <span className="font-medium">
+                        <span className="font-medium hover:text-purple-300">
                           {user.name}
                           {isSelf && (
                             <span className="ml-2 rounded-full border border-zinc-500/20 bg-zinc-500/10 px-2 py-0.5 text-[10px] font-medium text-zinc-400">
@@ -187,7 +192,7 @@ export default function AdminUsersPage() {
                             </span>
                           )}
                         </span>
-                      </div>
+                      </Link>
                     </td>
                     <td className="px-5 py-4 text-zinc-400">{user.email}</td>
                     <td className="px-5 py-4">
@@ -209,6 +214,13 @@ export default function AdminUsersPage() {
                     </td>
                     <td className="px-5 py-4">
                       <div className="flex flex-wrap items-center gap-2">
+                        <Link
+                          href={`/admin/users/${user.id}`}
+                          className="inline-flex items-center rounded-lg border border-white/10 px-3 py-1.5 text-sm text-zinc-400 transition-colors hover:border-purple-500 hover:bg-white/5 hover:text-white"
+                        >
+                          Profile
+                        </Link>
+
                         <select
                           value={user.role}
                           disabled={busy}

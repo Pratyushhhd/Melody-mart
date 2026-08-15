@@ -2,8 +2,35 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Package, ShoppingBag, TrendingUp, Users, ArrowUpRight, AlertCircle } from "lucide-react";
+import {
+  Package,
+  ShoppingBag,
+  TrendingUp,
+  Users,
+  ArrowUpRight,
+  AlertCircle,
+  Wallet,
+  BarChart3,
+  PieChart as PieChartIcon,
+  Crown,
+} from "lucide-react";
+import {
+  ResponsiveContainer,
+  AreaChart,
+  Area,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  BarChart,
+  Bar,
+  LabelList,
+  PieChart,
+  Pie,
+  Cell,
+} from "recharts";
 import { formatPrice } from "@/lib/utils";
+import type { OrderStatus } from "@/lib/types";
 
 interface Stats {
   productCount: number;
@@ -12,6 +39,106 @@ interface Stats {
   categoryCount: number;
   orderCount: number;
   pendingOrders: number;
+  revenue: number;
+  revenueByMonth: {
+    key: string;
+    label: string;
+    revenue: number;
+    orders: number;
+  }[];
+  topProducts: {
+    productId: string;
+    name: string;
+    image: string;
+    quantity: number;
+    revenue: number;
+  }[];
+  ordersByStatus: { status: OrderStatus; count: number }[];
+}
+
+const STATUS_COLORS: Record<OrderStatus, string> = {
+  pending: "#f59e0b",
+  confirmed: "#3b82f6",
+  processing: "#8b5cf6",
+  shipped: "#06b6d4",
+  delivered: "#10b981",
+  cancelled: "#ef4444",
+};
+
+const STATUS_LABELS: Record<OrderStatus, string> = {
+  pending: "Pending",
+  confirmed: "Confirmed",
+  processing: "Processing",
+  shipped: "Shipped",
+  delivered: "Delivered",
+  cancelled: "Cancelled",
+};
+
+function compact(n: number): string {
+  if (n >= 1000) return `${(n / 1000).toFixed(1).replace(/\.0$/, "")}k`;
+  return String(n);
+}
+
+function RevenueTooltip({
+  active,
+  payload,
+  label,
+}: {
+  active?: boolean;
+  payload?: { value?: number; name?: string }[];
+  label?: string;
+}) {
+  if (!active || !payload || payload.length === 0) return null;
+  return (
+    <div className="rounded-lg border border-white/10 bg-zinc-900/95 px-3 py-2 text-xs shadow-xl">
+      <p className="mb-1.5 font-semibold text-white">{label}</p>
+      {payload.map((entry, i) => (
+        <p key={i} className="text-zinc-400">
+          {entry.name === "revenue"
+            ? `Revenue: ${formatPrice(entry.value ?? 0)}`
+            : `Orders: ${entry.value ?? 0}`}
+        </p>
+      ))}
+    </div>
+  );
+}
+
+function TopProductTooltip({
+  active,
+  payload,
+}: {
+  active?: boolean;
+  payload?: {
+    value?: number;
+    payload?: { name?: string; revenue?: number };
+  }[];
+}) {
+  if (!active || !payload || payload.length === 0) return null;
+  const entry = payload[0];
+  return (
+    <div className="rounded-lg border border-white/10 bg-zinc-900/95 px-3 py-2 text-xs shadow-xl">
+      <p className="font-semibold text-white">{entry.payload?.name}</p>
+      <p className="mt-1 text-zinc-400">Units sold: {entry.value}</p>
+      <p className="text-zinc-400">Revenue: {formatPrice(entry.payload?.revenue ?? 0)}</p>
+    </div>
+  );
+}
+
+function PieTooltip({
+  active,
+  payload,
+}: {
+  active?: boolean;
+  payload?: { name?: string; value?: number }[];
+}) {
+  if (!active || !payload || payload.length === 0) return null;
+  const entry = payload[0];
+  return (
+    <div className="rounded-lg border border-white/10 bg-zinc-900/95 px-3 py-2 text-xs shadow-xl">
+      <p className="font-semibold text-white">{entry.name}</p>
+      <p className="mt-1 text-zinc-400">{entry.value} order(s)</p>
+    </div>
+  );
 }
 
 export default function AdminDashboardPage() {
@@ -61,17 +188,20 @@ export default function AdminDashboardPage() {
           iconColor: "text-emerald-400",
         },
         {
-          label: "Store Status",
-          value: "Live",
-          icon: TrendingUp,
-          sub: "All systems operational",
-          href: "/admin",
+          label: "Total Revenue",
+          value: formatPrice(stats.revenue),
+          icon: Wallet,
+          sub: "All time (excl. cancelled)",
+          href: "/admin/orders",
           color: "from-amber-500/20 to-orange-500/10 border-amber-500/20",
           iconBg: "bg-amber-500/20",
           iconColor: "text-amber-400",
         },
       ]
     : [];
+
+  const pieData = (stats?.ordersByStatus ?? []).filter((s) => s.count > 0);
+  const hasOrders = (stats?.orderCount ?? 0) > 0;
 
   return (
     <div>
@@ -107,6 +237,165 @@ export default function AdminDashboardPage() {
           </Link>
         ))}
       </div>
+
+      {stats && !hasOrders && (
+        <div className="mt-8 flex flex-col items-center justify-center rounded-xl border border-white/5 bg-white/[0.02] p-16 text-center">
+          <TrendingUp className="mb-4 h-12 w-12 text-zinc-600" />
+          <p className="text-lg font-semibold">No order data yet</p>
+          <p className="mt-1 text-sm text-zinc-500">
+            Charts will appear here once customers start placing orders.
+          </p>
+        </div>
+      )}
+
+      {stats && hasOrders && (
+        <div className="mt-8 grid gap-6 lg:grid-cols-2">
+          <div className="glass-panel p-6 lg:col-span-2">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <h2 className="flex items-center gap-2 text-lg font-semibold">
+                <BarChart3 className="h-5 w-5 text-purple-400" />
+                Revenue by Month
+              </h2>
+              <p className="text-xs text-zinc-500">Last 6 months · excludes cancelled orders</p>
+            </div>
+            <div className="h-72">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart
+                  data={stats.revenueByMonth}
+                  margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
+                >
+                  <defs>
+                    <linearGradient id="revenueGradient" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#a855f7" stopOpacity={0.35} />
+                      <stop offset="100%" stopColor="#a855f7" stopOpacity={0} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid stroke="rgba(255,255,255,0.06)" vertical={false} />
+                  <XAxis
+                    dataKey="label"
+                    tick={{ fill: "#71717a", fontSize: 12 }}
+                    tickLine={false}
+                    axisLine={{ stroke: "rgba(255,255,255,0.1)" }}
+                    interval="preserveStartEnd"
+                  />
+                  <YAxis
+                    tick={{ fill: "#71717a", fontSize: 12 }}
+                    tickLine={false}
+                    axisLine={false}
+                    tickFormatter={(v: number) => compact(v)}
+                    width={44}
+                  />
+                  <Tooltip content={<RevenueTooltip />} cursor={{ stroke: "rgba(255,255,255,0.15)" }} />
+                  <Area
+                    type="monotone"
+                    dataKey="revenue"
+                    stroke="#a855f7"
+                    strokeWidth={2}
+                    fill="url(#revenueGradient)"
+                    name="revenue"
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="orders"
+                    stroke="#22d3ee"
+                    strokeWidth={1.5}
+                    strokeDasharray="4 4"
+                    fill="none"
+                    name="orders"
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+
+          <div className="glass-panel p-6">
+            <div className="mb-4 flex items-center gap-2">
+              <Crown className="h-5 w-5 text-purple-400" />
+              <h2 className="text-lg font-semibold">Top Selling Products</h2>
+            </div>
+            {stats.topProducts.length === 0 ? (
+              <div className="flex h-72 flex-col items-center justify-center text-center">
+                <p className="text-sm text-zinc-500">No product sales recorded yet.</p>
+              </div>
+            ) : (
+              <div className="h-72">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={stats.topProducts}
+                    layout="vertical"
+                    margin={{ top: 0, right: 40, left: 8, bottom: 0 }}
+                  >
+                    <CartesianGrid stroke="rgba(255,255,255,0.06)" horizontal={false} />
+                    <XAxis type="number" hide />
+                    <YAxis
+                      type="category"
+                      dataKey="name"
+                      width={130}
+                      tick={{ fill: "#a1a1aa", fontSize: 12 }}
+                      tickLine={false}
+                      axisLine={false}
+                      tickFormatter={(name: string) =>
+                        name.length > 18 ? `${name.slice(0, 17)}…` : name
+                      }
+                    />
+                    <Tooltip content={<TopProductTooltip />} cursor={{ fill: "rgba(255,255,255,0.04)" }} />
+                    <Bar dataKey="quantity" fill="#a855f7" radius={[0, 6, 6, 0]} barSize={22}>
+                      <LabelList dataKey="quantity" position="right" fill="#e4e4e7" fontSize={12} />
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            )}
+          </div>
+
+          <div className="glass-panel p-6">
+            <div className="mb-4 flex items-center gap-2">
+              <PieChartIcon className="h-5 w-5 text-purple-400" />
+              <h2 className="text-lg font-semibold">Orders by Status</h2>
+            </div>
+            <div className="flex h-72 flex-col items-center justify-center">
+              <div className="relative h-44 w-44">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={pieData}
+                      dataKey="count"
+                      nameKey="status"
+                      innerRadius={52}
+                      outerRadius={80}
+                      paddingAngle={3}
+                      stroke="none"
+                    >
+                      {pieData.map((entry) => (
+                        <Cell key={entry.status} fill={STATUS_COLORS[entry.status]} />
+                      ))}
+                    </Pie>
+                    <Tooltip content={<PieTooltip />} />
+                  </PieChart>
+                </ResponsiveContainer>
+                <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+                  <span className="text-2xl font-bold">{stats.orderCount}</span>
+                  <span className="text-[10px] uppercase tracking-wider text-zinc-500">
+                    Total
+                  </span>
+                </div>
+              </div>
+              <div className="mt-4 grid w-full grid-cols-2 gap-x-4 gap-y-1.5">
+                {pieData.map((entry) => (
+                  <div key={entry.status} className="flex items-center gap-2 text-xs">
+                    <span
+                      className="h-2.5 w-2.5 shrink-0 rounded-full"
+                      style={{ background: STATUS_COLORS[entry.status] }}
+                    />
+                    <span className="text-zinc-400">{STATUS_LABELS[entry.status]}</span>
+                    <span className="ml-auto font-semibold text-zinc-200">{entry.count}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="mt-8 grid gap-6 lg:grid-cols-2">
         <div className="glass-panel p-6">

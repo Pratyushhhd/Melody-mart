@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/admin-auth";
 import { connectMongoose } from "@/lib/mongoose";
 import { OrderModel } from "@/models/Order";
+import { sendOrderStatusEmail } from "@/lib/email";
 import type { Order, ShippingAddress, OrderStatus } from "@/lib/types";
 
 const VALID_STATUSES: OrderStatus[] = [
@@ -14,9 +15,10 @@ const VALID_STATUSES: OrderStatus[] = [
 ];
 
 function serializeOrder(doc: Record<string, unknown>): Order {
+  const orderId = (doc.orderId ?? doc.id) as string;
   return {
-    id: doc.orderId as string,
-    orderId: doc.orderId as string,
+    id: orderId,
+    orderId,
     userId: doc.userId as string,
     customerName: doc.customerName as string,
     customerEmail: doc.customerEmail as string,
@@ -67,8 +69,12 @@ export async function PATCH(
 
   await connectMongoose();
 
+  const orderMatch = { $or: [{ orderId: id }, { id }] };
+
+  const existing = await OrderModel.findOne(orderMatch).lean();
+
   const doc = await OrderModel.findOneAndUpdate(
-    { orderId: id },
+    orderMatch,
     { $set: { status: body.status } },
     { new: true }
   ).lean();
@@ -78,5 +84,21 @@ export async function PATCH(
   }
 
   const order = serializeOrder(doc as unknown as Record<string, unknown>);
-  return NextResponse.json({ order });
+  const newStatus = body.status as OrderStatus;
+
+  let notified = false;
+  if (existing && existing.status !== newStatus) {
+    try {
+      await sendOrderStatusEmail(order, newStatus);
+      notified = true;
+    } catch (emailErr) {
+      console.error(
+        "Failed to send order status email for order:",
+        order.orderId,
+        emailErr
+      );
+    }
+  }
+
+  return NextResponse.json({ order, notified });
 }

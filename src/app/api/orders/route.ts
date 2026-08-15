@@ -54,21 +54,25 @@ export async function GET() {
     .sort({ createdAt: -1 })
     .lean();
 
-  const orders: Order[] = docs.map((doc) => ({
-    id: doc.orderId,
-    orderId: doc.orderId,
-    userId: doc.userId,
-    customerName: doc.customerName,
-    customerEmail: doc.customerEmail,
-    items: doc.items as Order["items"],
-    shippingAddress: doc.shippingAddress as ShippingAddress,
-    subtotal: doc.subtotal,
-    deliveryFee: doc.deliveryFee,
-    total: doc.total,
-    status: doc.status as OrderStatus,
-    createdAt: doc.createdAt instanceof Date ? doc.createdAt.toISOString() : String(doc.createdAt),
-    updatedAt: doc.updatedAt instanceof Date ? doc.updatedAt.toISOString() : String(doc.updatedAt),
-  }));
+  const orders: Order[] = docs.map((doc) => {
+    const raw = doc as unknown as Record<string, unknown>;
+    const orderId = (raw.orderId ?? raw.id) as string;
+    return {
+      id: orderId,
+      orderId,
+      userId: doc.userId,
+      customerName: doc.customerName,
+      customerEmail: doc.customerEmail,
+      items: doc.items as Order["items"],
+      shippingAddress: doc.shippingAddress as ShippingAddress,
+      subtotal: doc.subtotal,
+      deliveryFee: doc.deliveryFee,
+      total: doc.total,
+      status: doc.status as OrderStatus,
+      createdAt: doc.createdAt instanceof Date ? doc.createdAt.toISOString() : String(doc.createdAt),
+      updatedAt: doc.updatedAt instanceof Date ? doc.updatedAt.toISOString() : String(doc.updatedAt),
+    };
+  });
 
   return NextResponse.json({ orders });
 }

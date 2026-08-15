@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Package, Search, AlertCircle, ChevronDown, Loader2 } from "lucide-react";
+import { Package, Search, AlertCircle, Check, ChevronDown, Loader2 } from "lucide-react";
 import { ProductImage } from "@/components/ui/product-image";
 import { formatPrice, cn } from "@/lib/utils";
 import type { Order, OrderStatus } from "@/lib/types";
@@ -33,6 +33,7 @@ export default function AdminOrdersPage() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
   const [filter, setFilter] = useState<OrderStatus | "all">("all");
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
@@ -40,7 +41,6 @@ export default function AdminOrdersPage() {
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
   const fetchOrders = () => {
-    setLoading(true);
     fetch("/api/admin/orders", { credentials: "include" })
       .then(async (res) => {
         if (!res.ok) throw new Error("Failed to load orders");
@@ -55,8 +55,20 @@ export default function AdminOrdersPage() {
     fetchOrders();
   }, []);
 
+  const handleFilterChange = (next: OrderStatus | "all") => {
+    setFilter(next);
+    setPage(1);
+  };
+
+  const handleSearchChange = (value: string) => {
+    setSearch(value);
+    setPage(1);
+  };
+
   const handleStatusChange = async (orderId: string, status: OrderStatus) => {
     setUpdatingId(orderId);
+    setError("");
+    setSuccess("");
     try {
       const res = await fetch(`/api/admin/orders/${orderId}`, {
         method: "PATCH",
@@ -67,9 +79,17 @@ export default function AdminOrdersPage() {
 
       if (!res.ok) throw new Error("Failed to update status");
 
-      const { order } = (await res.json()) as { order: Order };
+      const data = (await res.json()) as {
+        order: Order;
+        notified?: boolean;
+      };
       setOrders((prev) =>
-        prev.map((o) => (o.id === order.id ? order : o))
+        prev.map((o) => (o.id === data.order.id ? data.order : o))
+      );
+      setSuccess(
+        data.notified
+          ? `Order ${data.order.orderId} updated to "${data.order.status}". Customer notified by email.`
+          : `Order ${data.order.orderId} updated to "${data.order.status}".`
       );
     } catch {
       setError("Failed to update order status.");
@@ -96,7 +116,11 @@ export default function AdminOrdersPage() {
   }, [orders, filter, search]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const paginated = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const safePage = Math.min(page, totalPages);
+  const paginated = filtered.slice(
+    (safePage - 1) * PAGE_SIZE,
+    safePage * PAGE_SIZE
+  );
 
   const statusCounts = orders.reduce(
     (acc, order) => {
@@ -105,10 +129,6 @@ export default function AdminOrdersPage() {
     },
     {} as Record<string, number>
   );
-
-  useEffect(() => {
-    setPage(1);
-  }, [filter, search]);
 
   return (
     <div>
@@ -126,6 +146,13 @@ export default function AdminOrdersPage() {
         </div>
       )}
 
+      {success && (
+        <div className="mb-6 flex items-center gap-3 rounded-xl border border-green-500/20 bg-green-500/10 px-5 py-4 text-sm text-green-300">
+          <Check className="h-5 w-5 shrink-0" />
+          {success}
+        </div>
+      )}
+
       <div className="mb-6 flex flex-wrap items-center gap-4">
         <div className="relative flex-1 min-w-[200px] max-w-sm">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
@@ -133,7 +160,7 @@ export default function AdminOrdersPage() {
             type="text"
             placeholder="Search by name, email or order ID..."
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => handleSearchChange(e.target.value)}
             className="w-full rounded-lg border border-white/10 bg-black/40 py-2 pl-10 pr-4 text-sm outline-none transition-colors focus:border-purple-500 placeholder:text-zinc-600"
           />
         </div>
@@ -141,7 +168,7 @@ export default function AdminOrdersPage() {
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            onClick={() => setFilter("all")}
+            onClick={() => handleFilterChange("all")}
             className={cn(
               "rounded-full border px-3.5 py-1.5 text-xs font-medium transition-all",
               filter === "all"
@@ -155,7 +182,7 @@ export default function AdminOrdersPage() {
             <button
               key={status}
               type="button"
-              onClick={() => setFilter(status)}
+              onClick={() => handleFilterChange(status)}
               className={cn(
                 "rounded-full border px-3.5 py-1.5 text-xs font-medium capitalize transition-all",
                 filter === status
@@ -362,7 +389,7 @@ export default function AdminOrdersPage() {
               <button
                 type="button"
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
-                disabled={page === 1}
+                disabled={safePage === 1}
                 className="rounded-lg border border-white/10 px-3 py-1.5 text-sm text-zinc-400 transition-colors hover:bg-white/5 disabled:opacity-30 disabled:cursor-not-allowed"
               >
                 Previous
@@ -374,7 +401,7 @@ export default function AdminOrdersPage() {
                   onClick={() => setPage(p)}
                   className={cn(
                     "rounded-lg border px-3 py-1.5 text-sm transition-colors",
-                    page === p
+                    safePage === p
                       ? "border-purple-500/30 bg-purple-600 text-white"
                       : "border-white/10 text-zinc-400 hover:bg-white/5"
                   )}
@@ -385,7 +412,7 @@ export default function AdminOrdersPage() {
               <button
                 type="button"
                 onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                disabled={page === totalPages}
+                disabled={safePage === totalPages}
                 className="rounded-lg border border-white/10 px-3 py-1.5 text-sm text-zinc-400 transition-colors hover:bg-white/5 disabled:opacity-30 disabled:cursor-not-allowed"
               >
                 Next
@@ -394,7 +421,7 @@ export default function AdminOrdersPage() {
           )}
 
           <p className="mt-4 text-center text-xs text-zinc-600">
-            Showing {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, filtered.length)} of{" "}
+            Showing {(safePage - 1) * PAGE_SIZE + 1}–{Math.min(safePage * PAGE_SIZE, filtered.length)} of{" "}
             {filtered.length} orders
           </p>
         </>

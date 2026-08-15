@@ -7,9 +7,10 @@ export const dynamic = "force-dynamic";
 import type { Order, ShippingAddress, OrderStatus } from "@/lib/types";
 
 function serializeOrder(doc: Record<string, unknown>): Order {
+  const orderId = (doc.orderId ?? doc.id) as string;
   return {
-    id: doc.orderId as string,
-    orderId: doc.orderId as string,
+    id: orderId,
+    orderId,
     userId: doc.userId as string,
     customerName: doc.customerName as string,
     customerEmail: doc.customerEmail as string,
