@@ -91,9 +91,20 @@ export default function CartPage() {
                         Out of stock — remove this item
                       </p>
                     )}
-                    {!outOfStock && stock <= 5 && (
+                    {!outOfStock && atMax && (
+                      <p className="mt-1 flex items-center gap-1 text-xs text-amber-400">
+                        <AlertTriangle className="h-3 w-3" />
+                        Max quantity reached — only {stock} in stock
+                      </p>
+                    )}
+                    {!outOfStock && !atMax && stock <= 5 && (
                       <p className="mt-1 text-xs text-amber-400">
                         Only {stock} left in stock
+                      </p>
+                    )}
+                    {!outOfStock && !atMax && stock > 5 && (
+                      <p className="mt-1 text-xs text-emerald-400/90">
+                        {stock} in stock
                       </p>
                     )}
                   </div>

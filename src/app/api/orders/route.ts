@@ -12,6 +12,8 @@ interface CheckoutBody {
   shippingAddress: ShippingAddress;
 }
 
+const MAX_QUANTITY_PER_ITEM = 10000;
+
 function isCheckoutBody(body: unknown): body is CheckoutBody {
   if (typeof body !== "object" || body === null) return false;
   const obj = body as Record<string, unknown>;
@@ -21,8 +23,14 @@ function isCheckoutBody(body: unknown): body is CheckoutBody {
   for (const item of obj.items) {
     if (typeof item !== "object" || item === null) return false;
     const i = item as Record<string, unknown>;
-    if (typeof i.id !== "string" || typeof i.quantity !== "number") return false;
-    if (i.quantity < 1) return false;
+    if (typeof i.id !== "string" || i.id.trim() === "") return false;
+    if (
+      typeof i.quantity !== "number" ||
+      !Number.isInteger(i.quantity) ||
+      i.quantity < 1 ||
+      i.quantity > MAX_QUANTITY_PER_ITEM
+    )
+      return false;
   }
 
   const addr = obj.shippingAddress;
@@ -98,21 +106,29 @@ export async function POST(request: Request) {
   let subtotal = 0;
   const stockDecremented: { id: string; quantity: number }[] = [];
 
+  const requestedItems = new Map<string, number>();
   for (const cartItem of body.items) {
-    const product = await getProductById(cartItem.id);
+    requestedItems.set(
+      cartItem.id,
+      (requestedItems.get(cartItem.id) ?? 0) + cartItem.quantity
+    );
+  }
+
+  for (const [productId, quantity] of requestedItems) {
+    const product = await getProductById(productId);
     if (!product) {
       return NextResponse.json(
         {
-          error: `Product not found: ${cartItem.id}. Please refresh your cart.`,
+          error: `Product not found: ${productId}. Please refresh your cart.`,
         },
         { status: 400 }
       );
     }
 
-    if ((product.stock ?? 0) < cartItem.quantity) {
+    if ((product.stock ?? 0) < quantity) {
       return NextResponse.json(
         {
-          error: `Insufficient stock for "${product.name}". Available: ${product.stock ?? 0}, requested: ${cartItem.quantity}.`,
+          error: `Insufficient stock for "${product.name}". Available: ${product.stock ?? 0}, requested: ${quantity}.`,
         },
         { status: 400 }
       );
@@ -122,16 +138,16 @@ export async function POST(request: Request) {
       productId: product.id,
       name: product.name,
       price: product.price,
-      quantity: cartItem.quantity,
+      quantity,
       image: product.image,
     };
 
     orderItems.push(orderItem);
-    subtotal += product.price * cartItem.quantity;
+    subtotal += product.price * quantity;
   }
 
-  for (const cartItem of body.items) {
-    const success = await decrementStock(cartItem.id, cartItem.quantity);
+  for (const [productId, quantity] of requestedItems) {
+    const success = await decrementStock(productId, quantity);
     if (!success) {
       for (const prev of stockDecremented) {
         await restoreStock(prev.id, prev.quantity);
@@ -141,7 +157,7 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
-    stockDecremented.push({ id: cartItem.id, quantity: cartItem.quantity });
+    stockDecremented.push({ id: productId, quantity });
   }
 
   const deliveryFee = subtotal >= 100000 ? 0 : 500;

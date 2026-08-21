@@ -4,7 +4,7 @@ import type { CartItem, Product } from "@/lib/types";
 
 interface CartState {
   items: CartItem[];
-  addItem: (product: Product) => void;
+  addItem: (product: Product, quantity?: number) => void;
   removeItem: (id: string) => void;
   updateQuantity: (id: string, quantity: number) => void;
   clearCart: () => void;
@@ -17,19 +17,28 @@ export const useCartStore = create<CartState>()(
   persist(
     (set, get) => ({
       items: [],
-      addItem: (product) =>
+      addItem: (product, quantity = 1) =>
         set((state) => {
+          const stock = product.stock ?? 0;
+          if (stock <= 0) return state;
+          const requested = Math.min(
+            Math.max(Math.floor(quantity) || 1, 1),
+            stock
+          );
           const existing = state.items.find((item) => item.id === product.id);
           if (existing) {
             return {
               items: state.items.map((item) =>
                 item.id === product.id
-                  ? { ...item, quantity: item.quantity + 1 }
+                  ? {
+                      ...item,
+                      quantity: Math.min(item.quantity + requested, stock),
+                    }
                   : item
               ),
             };
           }
-          return { items: [...state.items, { ...product, quantity: 1 }] };
+          return { items: [...state.items, { ...product, quantity: requested }] };
         }),
       removeItem: (id) =>
         set((state) => ({
@@ -41,9 +50,13 @@ export const useCartStore = create<CartState>()(
             return { items: state.items.filter((item) => item.id !== id) };
           }
           return {
-            items: state.items.map((item) =>
-              item.id === id ? { ...item, quantity } : item
-            ),
+            items: state.items.map((item) => {
+              if (item.id !== id) return item;
+              const stock = item.stock ?? 0;
+              const clamped =
+                stock > 0 ? Math.min(quantity, stock) : quantity;
+              return { ...item, quantity: clamped };
+            }),
           };
         }),
       clearCart: () => set({ items: [] }),
@@ -53,7 +66,10 @@ export const useCartStore = create<CartState>()(
             .map((item) => {
               const current = products.find((product) => product.id === item.id);
               if (!current) return null;
-              return { ...current, quantity: item.quantity };
+              const stock = current.stock ?? 0;
+              const quantity =
+                stock > 0 ? Math.min(item.quantity, stock) : item.quantity;
+              return { ...current, quantity };
             })
             .filter((item): item is CartItem => item !== null),
         })),

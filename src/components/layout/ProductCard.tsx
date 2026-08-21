@@ -5,6 +5,7 @@ import { useCallback, useState } from "react";
 import { motion } from "framer-motion";
 import { Heart, ShoppingCart, Check, AlertTriangle } from "lucide-react";
 import { ProductImage } from "@/components/ui/product-image";
+import { QuantitySelector } from "@/components/ui/quantity-selector";
 import { useCartStore } from "@/store/cart";
 import { formatPrice, cn } from "@/lib/utils";
 import type { Product } from "@/lib/types";
@@ -18,21 +19,32 @@ export default function ProductCard({ product, index = 0 }: ProductCardProps) {
   const addItem = useCartStore((state) => state.addItem);
   const [added, setAdded] = useState(false);
   const [wishlisted, setWishlisted] = useState(false);
+  const [selectedQuantity, setSelectedQuantity] = useState(1);
 
   const stock = product.stock ?? 0;
   const inStock = stock > 0;
   const lowStock = stock > 0 && stock <= 5;
+  const maxQuantity = Math.max(stock, 1);
+  const quantity = Math.min(selectedQuantity, maxQuantity);
+
+  const handleQuantityChange = useCallback(
+    (next: number) => {
+      setSelectedQuantity(Math.min(Math.max(next, 1), Math.max(stock, 1)));
+    },
+    [stock]
+  );
 
   const handleAdd = useCallback(
     (e: React.MouseEvent) => {
       e.preventDefault();
       e.stopPropagation();
       if (added || !inStock) return;
-      addItem(product);
+      addItem(product, quantity);
       setAdded(true);
+      setSelectedQuantity(1);
       window.setTimeout(() => setAdded(false), 1800);
     },
-    [added, addItem, inStock, product]
+    [added, addItem, inStock, product, quantity]
   );
 
   const handleWishlist = useCallback((e: React.MouseEvent) => {
@@ -142,17 +154,39 @@ export default function ProductCard({ product, index = 0 }: ProductCardProps) {
             <span className="text-2xl font-extrabold tracking-tight text-purple-400">
               {formatPrice(product.price)}
             </span>
-            {inStock && (
+            {stock > 5 && (
               <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-400">
                 <Check className="h-3 w-3" />
-                In Stock
+                {stock} in stock
+              </span>
+            )}
+            {lowStock && (
+              <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-400">
+                <AlertTriangle className="h-3 w-3" />
+                Only {stock} left
               </span>
             )}
             {!inStock && (
               <span className="inline-flex items-center gap-1 text-xs font-medium text-red-400">
                 <AlertTriangle className="h-3 w-3" />
-                Unavailable
+                Out of Stock
               </span>
+            )}
+          </div>
+
+          {/* Quantity Selector */}
+          <div className="mt-1">
+            <QuantitySelector
+              value={quantity}
+              onChange={handleQuantityChange}
+              min={1}
+              max={maxQuantity}
+              disabled={!inStock}
+            />
+            {inStock && quantity >= stock && (
+              <p className="mt-1.5 text-center text-[11px] font-medium text-amber-400/90">
+                Max available: {stock}
+              </p>
             )}
           </div>
 

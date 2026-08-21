@@ -189,11 +189,11 @@ export default function ProductDetailPage({
               <>
                 <Check className="h-4 w-4 text-emerald-400" />
                 <span className="text-sm font-medium text-emerald-400">
-                  In Stock
+                  {lowStock ? `Only ${stock} left` : `${stock} in stock`}
                 </span>
                 {lowStock && (
                   <span className="ml-2 rounded-full border border-amber-500/20 bg-amber-500/10 px-2.5 py-0.5 text-xs font-medium text-amber-400">
-                    Only {stock} left — order soon
+                    Order soon
                   </span>
                 )}
               </>
