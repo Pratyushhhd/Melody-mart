@@ -77,6 +77,17 @@ export async function GET() {
       deliveryFee: doc.deliveryFee,
       total: doc.total,
       status: doc.status as OrderStatus,
+      paymentMethod: (doc.paymentMethod ?? "cod") as Order["paymentMethod"],
+      paymentStatus:
+        (doc.paymentStatus ??
+          (doc.paymentMethod === "esewa" ? "pending" : "paid")) as Order["paymentStatus"],
+      transactionUuid: doc.transactionUuid,
+      referenceId: doc.referenceId,
+      verifiedAt:
+        doc.verifiedAt instanceof Date
+          ? doc.verifiedAt.toISOString()
+          : undefined,
+      failureReason: doc.failureReason,
       createdAt: doc.createdAt instanceof Date ? doc.createdAt.toISOString() : String(doc.createdAt),
       updatedAt: doc.updatedAt instanceof Date ? doc.updatedAt.toISOString() : String(doc.updatedAt),
     };

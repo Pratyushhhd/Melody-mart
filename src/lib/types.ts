@@ -30,6 +30,10 @@ export type OrderStatus =
   | "delivered"
   | "cancelled";
 
+export type PaymentMethod = "cod" | "esewa";
+
+export type PaymentStatus = "pending" | "paid" | "failed" | "cancelled";
+
 export interface OrderItem {
   productId: string;
   name: string;
@@ -59,6 +63,12 @@ export interface Order {
   deliveryFee: number;
   total: number;
   status: OrderStatus;
+  paymentMethod?: PaymentMethod;
+  paymentStatus?: PaymentStatus;
+  transactionUuid?: string;
+  referenceId?: string;
+  verifiedAt?: string;
+  failureReason?: string;
   createdAt: string;
   updatedAt: string;
 }

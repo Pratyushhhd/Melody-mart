@@ -25,6 +25,10 @@ export type OrderStatusType =
   | "delivered"
   | "cancelled";
 
+export type PaymentMethodType = "cod" | "esewa";
+
+export type PaymentStatusType = "pending" | "paid" | "failed" | "cancelled";
+
 export interface IOrder extends Document {
   orderId: string;
   userId: string;
@@ -37,6 +41,13 @@ export interface IOrder extends Document {
   deliveryFee: number;
   total: number;
   status: OrderStatusType;
+  paymentMethod: PaymentMethodType;
+  paymentStatus: PaymentStatusType;
+  transactionUuid?: string;
+  productCode?: string;
+  referenceId?: string;
+  verifiedAt?: Date;
+  failureReason?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -81,13 +92,45 @@ const OrderSchema = new Schema<IOrder>(
       enum: ["pending", "confirmed", "processing", "shipped", "delivered", "cancelled"],
       default: "pending",
     },
+    paymentMethod: {
+      type: String,
+      enum: ["cod", "esewa"],
+      default: "cod",
+    },
+    paymentStatus: {
+      type: String,
+      enum: ["pending", "paid", "failed", "cancelled"],
+      default: "pending",
+    },
+    transactionUuid: {
+      type: String,
+      unique: true,
+      sparse: true,
+      index: true,
+    },
+    productCode: { type: String },
+    referenceId: { type: String },
+    verifiedAt: { type: Date },
+    failureReason: { type: String },
   },
   { timestamps: true }
 );
 
-const OrderModel =
-  (mongoose.models.Order as mongoose.Model<IOrder>) ??
-  mongoose.model<IOrder>("Order", OrderSchema);
+const OrderModel = (() => {
+  if (process.env.NODE_ENV === "development" && mongoose.models.Order) {
+    // Hot-reload safety: reusing the cached model would silently strip newly
+    // added schema fields. Re-register the latest schema on every reload.
+    try {
+      mongoose.deleteModel("Order");
+    } catch {
+      // Not registered yet on this connection — nothing to clear.
+    }
+  }
+  return (
+    (mongoose.models.Order as mongoose.Model<IOrder>) ??
+    mongoose.model<IOrder>("Order", OrderSchema)
+  );
+})();
 
 export { OrderModel };
 export { OrderSchema };

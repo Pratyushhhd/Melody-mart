@@ -2,24 +2,26 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { motion, type Variants } from "framer-motion";
 import {
   ArrowLeft,
+  Banknote,
   Check,
-  Clock,
   Loader2,
   MapPin,
   Package,
   ShoppingBag,
   Truck,
+  Wallet,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ProductImage } from "@/components/ui/product-image";
+import EsewaRedirectForm from "@/components/payment/EsewaRedirectForm";
 import { useCartStore } from "@/store/cart";
 import { useAuthStore } from "@/store/auth";
-import { formatPrice } from "@/lib/utils";
+import { formatPrice, cn } from "@/lib/utils";
 import type { Product, ShippingAddress, Order } from "@/lib/types";
 
 const PROVINCES = [
@@ -94,6 +96,11 @@ export default function CheckoutPage() {
   const [error, setError] = useState("");
   const [placedOrder, setPlacedOrder] = useState<Order | null>(null);
   const [fieldErrors, setFieldErrors] = useState<FormErrors>({});
+  const [paymentMethod, setPaymentMethod] = useState<"cod" | "esewa">("cod");
+  const [esewaPayload, setEsewaPayload] = useState<{
+    formAction: string;
+    params: Record<string, string>;
+  } | null>(null);
 
   const [form, setForm] = useState<ShippingAddress>({
     fullName: "",
@@ -120,11 +127,13 @@ export default function CheckoutPage() {
     }
   }, [authLoading, user, router]);
 
-  useEffect(() => {
-    if (user) {
-      setForm((prev) => ({ ...prev, fullName: user.name }));
-    }
-  }, [user]);
+  // Pre-fill the name once per signed-in user (render-time state adjustment,
+  // avoiding a cascading render from an effect).
+  const [prefilledUserId, setPrefilledUserId] = useState<string | null>(null);
+  if (user && prefilledUserId !== user.id) {
+    setPrefilledUserId(user.id);
+    setForm((prev) => (prev.fullName ? prev : { ...prev, fullName: user.name }));
+  }
 
   const deliveryFee = total >= 100000 ? 0 : 500;
   const grandTotal = total + deliveryFee;
@@ -152,7 +161,52 @@ export default function CheckoutPage() {
     setSubmitting(true);
     setError("");
 
+    const readApiResponse = async <T extends object>(
+      response: Response,
+      fallbackMessage: string
+    ): Promise<T & { error?: string }> => {
+      const text = await response.text();
+      try {
+        return JSON.parse(text);
+      } catch {
+        throw new Error(fallbackMessage);
+      }
+    };
+
     try {
+      if (paymentMethod === "esewa") {
+        const response = await fetch("/api/payments/esewa/initiate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({
+            items: items.map((item) => ({
+              id: item.id,
+              quantity: item.quantity,
+            })),
+            shippingAddress: form,
+          }),
+        });
+
+        const data = await readApiResponse<{
+          formAction: string;
+          params: Record<string, string>;
+        }>(
+          response,
+          "Could not start the eSewa payment. Please try again."
+        );
+
+        if (!response.ok) {
+          throw new Error(data.error || "Could not start the eSewa payment.");
+        }
+
+        setEsewaPayload({
+          formAction: data.formAction,
+          params: data.params,
+        });
+        return; // keep button disabled while redirecting to eSewa
+      }
+
       const response = await fetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -166,7 +220,10 @@ export default function CheckoutPage() {
         }),
       });
 
-      const data = await response.json();
+      const data = await readApiResponse<{ order: Order }>(
+        response,
+        "Failed to place order. Please try again."
+      );
 
       if (!response.ok) {
         throw new Error(data.error || "Failed to place order.");
@@ -179,16 +236,9 @@ export default function CheckoutPage() {
       setError(
         err instanceof Error ? err.message : "Something went wrong."
       );
-    } finally {
       setSubmitting(false);
     }
   };
-
-  const emailData = useMemo(() => {
-    if (!placedOrder) return null;
-    const subject = `Order #${placedOrder.id?.slice(0, 8).toUpperCase() ?? ""} — P-MUSIC`;
-    return { subject };
-  }, [placedOrder]);
 
   if (authLoading) {
     return (
@@ -311,6 +361,13 @@ export default function CheckoutPage() {
       </Link>
 
       <h1 className="mb-8 text-3xl font-bold">Checkout</h1>
+
+      {esewaPayload && (
+        <EsewaRedirectForm
+          action={esewaPayload.formAction}
+          params={esewaPayload.params}
+        />
+      )}
 
       {error && (
         <div className="mb-6 rounded-2xl border border-red-500/20 bg-red-500/5 px-5 py-4 text-sm text-red-300">
@@ -445,6 +502,66 @@ export default function CheckoutPage() {
             </div>
           </div>
 
+          {/* Payment Method */}
+          <div className="glass-panel p-6">
+            <div className="mb-6 flex items-center gap-3">
+              <div className="rounded-lg bg-purple-600/20 p-2">
+                <Wallet className="h-5 w-5 text-purple-400" />
+              </div>
+              <h2 className="text-lg font-semibold">Payment Method</h2>
+            </div>
+
+            <div
+              role="radiogroup"
+              aria-label="Payment method"
+              className="grid gap-3 sm:grid-cols-2"
+            >
+              <button
+                type="button"
+                role="radio"
+                aria-checked={paymentMethod === "cod"}
+                onClick={() => setPaymentMethod("cod")}
+                className={cn(
+                  "flex flex-col items-start gap-1.5 rounded-xl border p-4 text-left transition-all duration-300",
+                  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500",
+                  paymentMethod === "cod"
+                    ? "border-purple-500/40 bg-purple-600/10 shadow-[0_0_20px_rgba(147,51,234,0.12)]"
+                    : "border-white/[0.08] bg-white/[0.02] hover:border-white/[0.15]"
+                )}
+              >
+                <span className="flex items-center gap-2 text-sm font-semibold text-white">
+                  <Banknote className="h-4 w-4 text-emerald-400" />
+                  Cash on Delivery
+                </span>
+                <span className="text-xs text-zinc-400">
+                  Pay in cash when your order arrives.
+                </span>
+              </button>
+
+              <button
+                type="button"
+                role="radio"
+                aria-checked={paymentMethod === "esewa"}
+                onClick={() => setPaymentMethod("esewa")}
+                className={cn(
+                  "flex flex-col items-start gap-1.5 rounded-xl border p-4 text-left transition-all duration-300",
+                  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500",
+                  paymentMethod === "esewa"
+                    ? "border-purple-500/40 bg-purple-600/10 shadow-[0_0_20px_rgba(147,51,234,0.12)]"
+                    : "border-white/[0.08] bg-white/[0.02] hover:border-white/[0.15]"
+                )}
+              >
+                <span className="flex items-center gap-2 text-sm font-semibold text-white">
+                  <Wallet className="h-4 w-4 text-[#60BB46]" />
+                  Pay with eSewa
+                </span>
+                <span className="text-xs text-zinc-400">
+                  Pay online securely via eSewa wallet.
+                </span>
+              </button>
+            </div>
+          </div>
+
           {/* Order Items */}
           <div className="glass-panel p-6">
             <div className="mb-4 flex items-center gap-3">
@@ -531,7 +648,14 @@ export default function CheckoutPage() {
               {submitting ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Placing Order...
+                  {paymentMethod === "esewa"
+                    ? "Redirecting to eSewa..."
+                    : "Placing Order..."}
+                </>
+              ) : paymentMethod === "esewa" ? (
+                <>
+                  <Wallet className="mr-2 h-4 w-4" />
+                  Pay {formatPrice(grandTotal)} with eSewa
                 </>
               ) : (
                 <>
@@ -542,8 +666,9 @@ export default function CheckoutPage() {
             </Button>
 
             <p className="mt-4 text-center text-xs text-zinc-500">
-              By placing this order you agree to our terms. Payment will be
-              arranged upon delivery.
+              {paymentMethod === "esewa"
+                ? "You will be redirected to eSewa to complete your payment securely, then returned here."
+                : "By placing this order you agree to our terms. Payment will be arranged upon delivery."}
             </p>
           </div>
         </div>
